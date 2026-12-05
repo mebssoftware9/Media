@@ -43,6 +43,13 @@ button:disabled{opacity:.45;cursor:default}
 .pause svg{width:18px;height:18px}
 .card{position:absolute;left:clamp(12px,2.6vw,28px);bottom:clamp(12px,2.6vw,28px);width:min(372px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;background:var(--panel);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);border:1px solid rgba(255,255,255,.08);border-radius:22px;padding:18px}
 .card section[hidden],.card[hidden],[hidden]{display:none!important}
+.games{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-bottom:16px}
+.games button{display:grid;gap:1px;align-content:center;text-align:left;min-height:56px;padding:8px 12px;border-radius:14px;border:1px solid rgba(255,255,255,.08);background:var(--chip);cursor:pointer}
+.games button:hover{background:var(--chip2)}
+.games b{font-size:16px;font-weight:700;letter-spacing:-.01em}
+.games span{font-size:13px;color:var(--faint)}
+.games button[aria-pressed=true]{background:rgba(45,212,191,.13);border-color:var(--acc)}
+.games button[aria-pressed=true] b{color:var(--acc)}
 .song{display:grid;grid-template-columns:64px minmax(0,1fr);gap:14px;align-items:center}
 #covC{width:64px;height:64px;border-radius:12px;background:#111;display:block}
 .meta{display:grid;gap:1px}
@@ -79,7 +86,7 @@ button:disabled{opacity:.45;cursor:default}
 .drop{position:absolute;inset:12px;border:2px dashed var(--acc);border-radius:22px;display:grid;place-items:center;background:rgba(0,0,0,.66);font-weight:700;font-size:18px;pointer-events:none}
 @media(max-width:860px){.bar{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"brand songs" "ctl ctl"}}
 @media(max-width:759px){.card{left:12px;right:12px;width:auto;bottom:12px}}
-@media(max-width:600px){.map{grid-template-columns:minmax(0,1fr);gap:2px}.seg button{padding:0 10px}.songs .btn{padding:0 12px}}
+@media(max-width:600px){.games{margin-bottom:12px}.games button{min-height:48px}.games span{display:none}.map{grid-template-columns:minmax(0,1fr);gap:2px}.seg button{padding:0 10px}.songs .btn{padding:0 12px}}
 </style>
 </head>
 <body>
@@ -87,7 +94,6 @@ button:disabled{opacity:.45;cursor:default}
   <header class="bar">
     <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="vg" x1="4" y1="0" x2="28" y2="32" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3BE8CB"/><stop offset=".5" stop-color="#0EA5B7"/><stop offset="1" stop-color="#1E3A8A"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#vg)"/><path d="M8 17c2-6 4-6 5 0s3 6 5 0 4-6 6 0" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>Via Play</div>
     <div class="ctl">
-      <div class="seg" id="modeSeg" role="group" aria-label="Game"><button data-v="rhythm">Rhythm</button><button data-v="flight">Flight</button></div>
       <div class="seg" id="diffSeg" role="group" aria-label="Difficulty"><button data-v="easy">Easy</button><button data-v="normal">Normal</button><button data-v="hard">Hard</button></div>
     </div>
     <div class="songs">
@@ -106,6 +112,7 @@ button:disabled{opacity:.45;cursor:default}
         <div class="prog"><i id="lBar"></i></div>
       </section>
       <section id="cRest" hidden>
+        <div class="games" id="modeSeg" role="group" aria-label="Choose a game"><button type="button" data-v="rhythm"><b>Rhythm</b><span>Hit the notes</span></button><button type="button" data-v="flight"><b>Flight</b><span>Fly the gates</span></button></div>
         <div class="song"><canvas id="covC" width="128" height="128" aria-hidden="true"></canvas><div class="meta"><b id="sTitle"></b><span id="sArtist"></span><span class="facts" id="sFacts"></span></div></div>
         <div class="row"><button class="go" id="goBtn" type="button">Play</button><button class="ghost" id="watchBtn" type="button">Watch</button></div>
         <p class="hint" id="hint"></p>

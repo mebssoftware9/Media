@@ -4,6 +4,8 @@ One web page, two games, both built from what Via already hears in a song.
 Open `index.html` in a browser. It needs no build and no server, and nothing
 leaves the device.
 
+The game is chosen at the top of the start card.
+
 - **Rhythm**: four lanes pour out of the cover. Kicks come down the middle
   lanes, snares (as "light") down the outside. Play with the keys D F J K
   (or the arrow keys), or tap the lanes.
