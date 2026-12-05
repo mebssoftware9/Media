@@ -109,7 +109,8 @@ object Library {
 }
 
 object Originals {
-    private val lock = Mutex()
+    // One lock per song: a song already composed never waits on another being composed.
+    private val locks = OriginalSong.entries.associateWith { Mutex() }
 
     private fun file(context: Context, o: OriginalSong) = File(context.filesDir, "originals/${o.slug}-v${o.version}.wav")
 
@@ -121,22 +122,24 @@ object Originals {
      * band meter a decoded song goes through: its level is ready the moment
      * its file is.
      */
-    suspend fun uri(context: Context, o: OriginalSong): Uri = lock.withLock {
+    suspend fun uri(context: Context, o: OriginalSong): Uri {
         val f = file(context, o)
-        if (!f.exists()) {
-            withContext(Dispatchers.Default) {
-                val t0 = SystemClock.elapsedRealtime()
-                val pcm = Synth.render(Synth.composition(o))
-                val t1 = SystemClock.elapsedRealtime()
-                val meter = BandMeter(Synth.RATE, SoundShape.HZ)
-                for (x in pcm) meter.push(x)
-                meter.shape()?.let { shape -> Library.originals.firstOrNull { it.original == o }?.let { Levels.keep(context, it, shape) } }
-                f.parentFile?.listFiles()?.filter { it.name.startsWith(o.slug + "-") }?.forEach { it.delete() }
-                Synth.writeWav(pcm, f)
-                Log.i("Via", "composed ${o.slug} in ${t1 - t0} ms, heard and saved in ${SystemClock.elapsedRealtime() - t1} ms")
-            }
-        }
-        Uri.fromFile(f)
+        // The file is written whole and then renamed, so if it is there it is done.
+        if (f.exists()) return Uri.fromFile(f)
+        locks.getValue(o).withLock { if (!f.exists()) compose(context, o, f) }
+        return Uri.fromFile(f)
+    }
+
+    private suspend fun compose(context: Context, o: OriginalSong, f: File) = withContext(Dispatchers.Default) {
+        val t0 = SystemClock.elapsedRealtime()
+        val pcm = Synth.render(Synth.composition(o))
+        val t1 = SystemClock.elapsedRealtime()
+        val meter = BandMeter(Synth.RATE, SoundShape.HZ)
+        for (x in pcm) meter.push(x)
+        meter.shape()?.let { shape -> Library.originals.firstOrNull { it.original == o }?.let { Levels.keep(context, it, shape) } }
+        f.parentFile?.listFiles()?.filter { it.name.startsWith(o.slug + "-") }?.forEach { it.delete() }
+        Synth.writeWav(pcm, f)
+        Log.i("Via", "composed ${o.slug} in ${t1 - t0} ms, heard and saved in ${SystemClock.elapsedRealtime() - t1} ms")
     }
 
     /** All of them, one after another, so the first play is instant. */

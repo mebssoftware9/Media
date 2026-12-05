@@ -80,7 +80,7 @@ burst() {
 # when its results come up (tag Via). The board is one canvas a UI dump
 # cannot see into, so these lines are how the script knows where it is.
 logcount() {
-  adb logcat -d -s Via:I Via:W 2>/dev/null | grep -c "$1"
+  adb logcat -d -s Via:V 2>/dev/null | grep -c "$1"
 }
 
 # Waits up to SECONDS for more lines matching PATTERN than BEFORE.
@@ -94,6 +94,7 @@ wait_log() {
 }
 
 start() {
+  clear_dialogs
   adb shell am force-stop $PKG
   sleep 1
   adb shell am start -W -n $PKG/$ACT "$@" >/dev/null
@@ -103,6 +104,10 @@ echo "== install"
 adb install -r -g "$APK" || { echo "::error::install failed"; exit 1; }
 adb shell settings put system screen_off_timeout 1800000
 adb shell svc power stayon true
+# An overloaded CI emulator's launcher stops responding now and then, and its
+# dialog covers the screenshots. Hidden; a crash of ours is still caught from
+# the log, below.
+adb shell settings put global hide_error_dialogs 1
 
 echo "== songs into the phone's music"
 adb shell mkdir -p /sdcard/Music/via-test
@@ -171,6 +176,7 @@ done
 echo "== a song from the phone, played with taps"
 start
 sleep 8
+clear_dialogs
 if ! tap "Fireflies"; then
   adb shell input swipe 540 1900 540 600 500
   sleep 2
@@ -207,7 +213,7 @@ tap "Start" && sleep 3 && shot 21-tap-test-running fast
 
 echo "== log"
 adb logcat -d > "$DBG/logcat.txt"
-adb logcat -d -s Via:I Via:W > "$DBG/via.txt" 2>/dev/null
+adb logcat -d -s Via:V > "$DBG/via.txt" 2>/dev/null
 echo "What the app said (loading times, results):"
 cat "$DBG/via.txt"
 grep -E "AndroidRuntime|FATAL|com.media.app|ExoPlayer|MediaCodec" "$DBG/logcat.txt" | tail -200 > "$DBG/logcat-app.txt" || true
