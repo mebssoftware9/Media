@@ -27,7 +27,7 @@ Progress (SharedPreferences "via_game"): settings, bests, XP, streak, daily
   (`PointerInputChange.uptimeMillis`), minus the player's offset.
 - **Register limit.** A method over 255 Dalvik registers fails to verify at
   launch (it happened in 4.5). `tools/dex_registers.py` checks every build;
-  keep composables small. Largest today: about 170.
+  keep composables small. Largest today: 166.
 - **Pure Kotlin stays pure.** `LivingWorld.kt`, `SoundShape.kt`,
   `BeatGrid.kt`, `Chart.kt`, `Run.kt`, `Synth.kt`, `TagReader.kt` and
   `ChapterReader.kt` are compiled by `worlds-preview` on the plain JVM: no
@@ -35,6 +35,11 @@ Progress (SharedPreferences "via_game"): settings, bests, XP, streak, daily
 - **Debug autoplay.** A debug build started with
   `--es play first-light --ez autoplay true` opens that Original and plays it
   by itself. The Game check workflow uses it; release builds ignore it.
+- **The app's log** (tag `Via`): how long a song took to compose or to hear,
+  `ready:` when a song has loaded and `finished:` with its score. The
+  emulator script waits on those lines; `adb logcat -s Via` shows them.
+- **Play is full screen.** The bars hide for a run and come back after; the
+  board is laid out as if they were showing, and again when insets change.
 - **Strings** are English, in the Kotlin for now. Translations can come back
   through `res/values-*/strings.xml`; `tools/check_translations.py` checks
   them once there are any.
