@@ -5,45 +5,53 @@ import kotlin.math.max
 import kotlin.math.min
 
 // ============================================================================
-//  RUN - one play of one chart: judging, combo, Surge, the world's light
+//  RUN - one play of one chart: judging, score, combo, the arena's light
 //
 //  Times are song milliseconds, already corrected for the player's own
 //  timing offset. A tap that finds no note costs nothing: only a note that
 //  passes unplayed is a miss.
 //
-//  LIGHT is the run's health and the world's brightness at once: playing
-//  well brings the song's world to life, misses dim it. On Hard an empty
-//  light ends the run; on Easy and Normal the world only dims.
+//  The blueprint's windows and points: Perfect within 40 ms (1,000),
+//  Great 80 (700), Good 120 (400); Easy gives a quarter more room. The
+//  combo multiplies the points, a step at each milestone (10, 25, 50,
+//  100, 200, 500), up to x2.
 //
-//  SURGE fills with Perfects and Greats. Full, it fires for eight beats:
-//  double points, the world at full light.
+//  LIGHT is how alive the arena is: playing well lights it, misses dim it.
+//  It never ends a run; every run plays to the end and the results.
 //
 //  Pure Kotlin, no Android.
 // ============================================================================
 
 enum class Judgement(val label: String, val value: Float, val points: Int) {
-    PERFECT("Perfect", 1f, 300),
-    GREAT("Great", 0.7f, 200),
-    GOOD("Good", 0.4f, 100),
+    PERFECT("Perfect", 1f, 1000),
+    GREAT("Great", 0.7f, 700),
+    GOOD("Good", 0.4f, 400),
     MISS("Miss", 0f, 0)
 }
 
-/** How far from a note a press still counts, in ms either side. Touch screens get a little more than keys. */
+/** How far from a note a press still counts, in ms either side. */
 class Windows(val perfect: Float, val great: Float, val good: Float) {
     companion object {
         fun forDifficulty(d: Difficulty): Windows {
-            val k = if (d == Difficulty.EASY) 1.15f else 1f
-            return Windows(50f * k, 100f * k, 150f * k)
+            val k = if (d == Difficulty.EASY) 1.25f else 1f
+            return Windows(40f * k, 80f * k, 120f * k)
         }
     }
 }
 
-enum class Grade(val label: String, val min: Float) {
-    SS("SS", 0.98f), S("S", 0.95f), A("A", 0.90f), B("B", 0.80f), C("C", 0.70f), D("D", 0f);
+/** The combo milestones, and the multiplier each one reaches. */
+object Milestones {
+    val combos = intArrayOf(10, 25, 50, 100, 200, 500, 1000)
+    private val mult = floatArrayOf(1.1f, 1.2f, 1.35f, 1.5f, 1.75f, 2f, 2f)
 
-    companion object {
-        fun of(accuracy: Float): Grade = entries.first { accuracy >= it.min }
+    fun multiplier(combo: Int): Float {
+        var m = 1f
+        for (i in combos.indices) if (combo >= combos[i]) m = mult[i]
+        return m
     }
+
+    /** The milestone index [combo] lands exactly on, or -1. */
+    fun reached(combo: Int): Int = combos.indexOf(combo)
 }
 
 /** What the screen shows for a judgement: drawn, felt, then forgotten. */
@@ -79,14 +87,6 @@ class Run(val chart: Chart, val diff: Difficulty) {
 
     var light = 0.6f
         private set
-    var surge = 0f
-        private set
-    var surgeUntilMs = -1f
-        private set
-    var surges = 0
-        private set
-    var failed = false
-        private set
     var lastJudgedMs = 0f
         private set
 
@@ -98,8 +98,6 @@ class Run(val chart: Chart, val diff: Difficulty) {
 
     val judged: Int get() = counts.sum()
     val total: Int get() = notes.size
-
-    fun surgeOn(nowMs: Float): Boolean = surgeUntilMs > 0f && nowMs < surgeUntilMs
 
     /** 0..1 of every note judged so far, Perfect = 1. */
     val accuracy: Float get() = if (judged == 0) 1f else valueSum / judged
@@ -123,7 +121,6 @@ class Run(val chart: Chart, val diff: Difficulty) {
 
     /** A finger comes down on [lane] at [atMs]. */
     fun press(lane: Int, atMs: Float) {
-        if (failed) return
         val list = lanes[lane]
         var i = ptr[lane]
         while (i < list.size && results[list[i]] != null) i++
@@ -157,7 +154,6 @@ class Run(val chart: Chart, val diff: Difficulty) {
 
     /** Every frame: notes passed unplayed are misses; held notes earn their points. */
     fun update(nowMs: Float) {
-        if (surgeUntilMs > 0f && nowMs >= surgeUntilMs) { surge = 0f; surgeUntilMs = -1f }
         for (l in 0 until 4) {
             val list = lanes[l]
             var i = ptr[l]
@@ -206,52 +202,37 @@ class Run(val chart: Chart, val diff: Difficulty) {
         val n = notes[idx]
         if (j == Judgement.MISS) {
             combo = 0
-            surge = max(0f, surge - 0.25f)
-            light -= when (diff) { Difficulty.EASY -> 0.04f; Difficulty.NORMAL -> 0.06f; Difficulty.HARD -> 0.085f }
-            if (light <= 0f) {
-                light = 0f
-                if (diff == Difficulty.HARD) failed = true
-            }
+            light = max(0f, light - when (diff) { Difficulty.EASY -> 0.04f; Difficulty.NORMAL -> 0.06f; Difficulty.HARD -> 0.085f })
         } else {
             combo++
             if (combo > maxCombo) maxCombo = combo
             offsets[offsetCount++] = offset
             if (j != Judgement.PERFECT) { if (offset < 0f) early++ else late++ }
             light = min(1f, light + when (j) { Judgement.PERFECT -> 0.025f; Judgement.GREAT -> 0.018f; else -> 0.008f })
-            if (!surgeOn(nowMs)) {
-                surge += when (j) { Judgement.PERFECT -> 0.05f; Judgement.GREAT -> 0.03f; else -> 0f }
-                if (surge >= 1f) {
-                    surge = 1f
-                    surgeUntilMs = nowMs + SURGE_BEATS * chart.beatMs
-                    surges++
-                }
-            }
             addPoints(j.points, nowMs)
         }
-        if (surgeUntilMs > 0f && nowMs >= surgeUntilMs) { surge = 0f; surgeUntilMs = -1f }
         onEvent?.invoke(HitEvent(n.lane, j, offset, n.voice, false))
     }
 
-    /** The surge meter as shown: draining while it runs. */
-    fun surgeShown(nowMs: Float): Float {
-        if (!surgeOn(nowMs)) return surge
-        val len = SURGE_BEATS * chart.beatMs
-        return ((surgeUntilMs - nowMs) / len).coerceIn(0f, 1f)
-    }
+    /** The combo's multiplier now. */
+    val multiplier: Float get() = Milestones.multiplier(combo)
 
-    /** Combo multiplier: x1 up to x2 at a 50 combo. */
-    fun multiplier(nowMs: Float): Float = (1f + min(combo, 50) / 50f) * if (surgeOn(nowMs)) 2f else 1f
-
+    @Suppress("UNUSED_PARAMETER")
     private fun addPoints(p: Int, nowMs: Float) {
-        score += (p * multiplier(nowMs)).toLong()
+        score += (p * multiplier).toLong()
     }
+
+    /** The judgement counts in the blueprint's order: Perfect, Great, Good, Miss. */
+    val perfect: Int get() = counts[0]
+    val great: Int get() = counts[1]
+    val good: Int get() = counts[2]
+    val miss: Int get() = counts[3]
 
     companion object {
         const val PACE_POINTS = 21
-        const val SURGE_BEATS = 8
         const val HOLD_GRACE_MS = 160f
         const val HOLD_TICK_MS = 100f
-        const val HOLD_TICK_POINTS = 10
-        const val HOLD_DONE_POINTS = 100
+        const val HOLD_TICK_POINTS = 25
+        const val HOLD_DONE_POINTS = 300
     }
 }

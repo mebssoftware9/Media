@@ -9,28 +9,30 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -48,17 +50,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -67,110 +71,86 @@ import kotlinx.coroutines.launch
 import kotlin.math.max
 
 // ============================================================================
-//  PLAY - one song, start to finish
+//  PLAY - one level, start to finish
 //
-//  Loads (listens to the song the first time, a few seconds; at once after),
-//  counts in, plays, and hands the run to the results. Pauses itself when
-//  the app goes to the background or the music is interrupted; Back pauses
-//  and, paused, quits.
+//  PREPARING_LEVEL (the files, the track), COUNTDOWN (the lanes light one
+//  by one, the count runs on the song's beat), PLAYING, PAUSED, the finale's
+//  impact, then RESULTS. Leaving the app or an interruption pauses; Back
+//  pauses and, paused, quits.
 // ============================================================================
 
 /** A finished run, for the results. */
-class Outcome(
-    val song: Song,
-    val diff: Difficulty,
-    val run: Run,
-    val reward: Reward,
-    val look: Look,
-    val chart: Chart
-)
-
-private class Loaded(val chart: Chart, val look: Look, val shape: SoundShape?)
+class Outcome(val level: LoadedLevel, val diff: Difficulty, val run: Run, val reward: Reward)
 
 /** What the frame shows ahead of the clock: a frame reaches the screen about a vsync later. */
 private const val VISUAL_LEAD_MS = 16L
 
 @Composable
 fun PlayScreen(
-    song: Song,
+    level: CampaignLevel,
     diff: Difficulty,
-    daily: Boolean,
     onFinish: (Outcome) -> Unit,
     onQuit: () -> Unit,
     /** Debug builds only: the game plays itself, for the emulator's screenshots. */
-    autoplay: Boolean = false
+    autoplay: Boolean = false,
+    /** Debug builds only: pause by itself at this song time, ms. */
+    pauseAtMs: Float = Float.NaN
 ) {
     val context = LocalContext.current
     val audio = remember { GameAudio(context) }
     DisposableEffect(Unit) { onDispose { audio.release() } }
-    var look by remember { mutableStateOf<Look?>(null) }
-    var loaded by remember { mutableStateOf<Loaded?>(null) }
+    var loaded by remember { mutableStateOf<LoadedLevel?>(null) }
+    var ready by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(song, diff) {
-        // A file that cannot be decoded or read says so; it never takes the app down.
+    LaunchedEffect(level, diff) {
         try {
-            val lk = Covers.look(context, song)
-            look = lk
-            val chart = Levels.chart(context, song, diff)
-            if (chart == null) { failed = true; return@LaunchedEffect }
-            audio.load(song.playableUri(context))
+            val l = Levels.load(context, level)
+            if (l == null || l.charts[diff] == null) { failed = true; return@LaunchedEffect }
+            loaded = l
+            audio.load(l.audio)
             var waited = 0
             while (!audio.ready && waited < 200) { delay(50); waited++ }
             if (!audio.ready) { failed = true; return@LaunchedEffect }
-            loaded = Loaded(chart, lk, Levels.shape(context, song))
-            Log.i("Via", "ready: ${song.title}, ${diff.label}, ${chart.notes.size} notes")
+            ready = true
+            Log.i("Via", "ready: ${level.title}, ${diff.label}, ${l.charts[diff]!!.notes.size} notes")
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w("Via", "could not load ${song.title}", e)
+            Log.w("Via", "could not load level ${level.code}", e)
             failed = true
         }
     }
-    BackHandler(enabled = loaded == null) { onQuit() }
+    BackHandler(enabled = !ready) { onQuit() }
 
     val l = loaded
-    if (l == null) {
-        LoadingView(song, look, failed, onQuit)
+    if (l == null || !ready) {
+        Preparing(level, diff, failed, onQuit)
     } else {
         key(attempt) {
-            BoardView(
-                song = song, diff = diff, daily = daily, loaded = l, audio = audio,
-                onFinish = onFinish, onQuit = onQuit, onRestart = { attempt++ }, autoplay = autoplay
-            )
+            BoardView(l, diff, audio, onFinish, onQuit, onRestart = { attempt++ }, autoplay = autoplay, pauseAtMs = pauseAtMs)
         }
     }
 }
 
 @Composable
-private fun LoadingView(song: Song, look: Look?, failed: Boolean, onQuit: () -> Unit) {
-    val pulse by rememberInfiniteTransition(label = "listen").animateFloat(
-        0.35f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "listen"
-    )
+private fun Preparing(level: CampaignLevel, diff: Difficulty, failed: Boolean, onQuit: () -> Unit) {
+    val pulse by rememberInfiniteTransition(label = "prep").animateFloat(0.35f, 1f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "prep")
     Box(Modifier.fillMaxSize().background(Ink.Ground), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
-            val img = look?.image
-            if (img != null) {
-                Image(
-                    img, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(168.dp).clip(RoundedCornerShape(18.dp))
-                )
-            } else {
-                Box(Modifier.size(168.dp).clip(RoundedCornerShape(18.dp)).background(Ink.Card))
-            }
-            Spacer(Modifier.height(24.dp))
-            Text(song.title, style = Type.Section, textAlign = TextAlign.Center, maxLines = 2)
+            Label("Level ${level.code}", color = Ink.ElectricBright, style = Type.LabelBig)
+            Spacer(Modifier.height(8.dp))
+            Text(level.title.uppercase(), style = Type.Hero.copy(letterSpacing = 0.04.em))
             Spacer(Modifier.height(6.dp))
+            Label(diff.label, color = Ink.difficulty(diff))
+            Spacer(Modifier.height(28.dp))
             if (failed) {
-                Text("This song could not be read. Try another.", style = Type.Small.copy(color = Ink.Dim), textAlign = TextAlign.Center)
-                Spacer(Modifier.height(20.dp))
-                PillButton("Back", primary = true, onClick = onQuit)
+                Text("This level could not be loaded.", style = Type.Small.copy(color = Ink.Dim))
+                Spacer(Modifier.height(16.dp))
+                GhostButton("Back", onClick = onQuit)
             } else {
-                Text(
-                    if (song.original != null) "Tuning up…" else "Listening to the song…",
-                    style = Type.Small.copy(color = Ink.Dim), modifier = Modifier.alpha(pulse)
-                )
+                Label("Preparing the stage", color = Ink.Dim, modifier = Modifier.alpha(pulse))
             }
         }
     }
@@ -178,38 +158,36 @@ private fun LoadingView(song: Song, look: Look?, failed: Boolean, onQuit: () -> 
 
 @Composable
 private fun BoardView(
-    song: Song,
+    level: LoadedLevel,
     diff: Difficulty,
-    daily: Boolean,
-    loaded: Loaded,
     audio: GameAudio,
     onFinish: (Outcome) -> Unit,
     onQuit: () -> Unit,
     onRestart: () -> Unit,
-    autoplay: Boolean
+    autoplay: Boolean,
+    pauseAtMs: Float
 ) {
     val context = LocalContext.current
     val view = LocalView.current
     val progress = remember { Progress.get(context) }
     val settings = remember { progress.settings }
     val density = LocalDensity.current
-    val measurer = rememberTextMeasurer(cacheSize = 48)
-    val run = remember { Run(loaded.chart, diff) }
+    val measurer = rememberTextMeasurer(cacheSize = 64)
+    val chart = level.charts.getValue(diff)
+    val run = remember { Run(chart, diff) }
     val board = remember {
-        Board(
-            loaded.chart, run, loaded.look, loaded.shape, settings, diff,
-            progress.best(song, diff), density.density, measurer, !progress.profile.seenHowTo
-        )
+        Board(level.manifest, chart, run, level.bands, settings, diff, density.density, measurer, !progress.profile.seenHowTo)
     }
     val auto = remember { AutoPlayer() }
     var tick by remember { mutableLongStateOf(0L) }
     var paused by remember { mutableStateOf(false) }
     var countdown by remember { mutableIntStateOf(0) }
     var finished by remember { mutableStateOf(false) }
+    var autoPaused by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val offset = settings.offsetMs.toDouble()
     // The bars stay: hiding them makes Android lay its "Viewing full screen"
-    // panel over the board the first time, in the player's first song.
+    // panel over the board the first time, in the player's first level.
     val topInset = max(WindowInsets.statusBars.getTop(density), WindowInsets.displayCutout.getTop(density)).toFloat()
     val bottomInset = WindowInsets.navigationBars.getBottom(density).toFloat()
 
@@ -218,17 +196,17 @@ private fun BoardView(
         run.onEvent = { e ->
             board.onEvent(e)
             if (e.judgement == Judgement.MISS) duck[0] = 1f
-            if (settings.haptics && e.judgement != Judgement.MISS && !e.hold) {
-                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            }
+            if (settings.haptics && e.judgement != Judgement.MISS && !e.hold) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
         0
     }
 
+    fun nowSong() = (audio.songMsAt(android.os.SystemClock.uptimeMillis()) - offset).toFloat()
+
     fun pauseNow() {
         if (finished || paused) return
         audio.pause()
-        for (l in 0 until 4) if (board.down[l]) { board.release(l); run.release(l, (audio.songMsAt(0) - offset).toFloat()) }
+        for (l in 0 until 4) if (board.down[l]) { board.release(l); run.release(l, nowSong()) }
         paused = true
         countdown = 0
     }
@@ -238,20 +216,19 @@ private fun BoardView(
         finished = true
         audio.pause()
         run.finish()
-        Log.i("Via", "finished: ${song.title}, score ${run.score}, accuracy ${"%.3f".format(run.finalAccuracy)}, max combo ${run.maxCombo}")
-        val reward = progress.record(song, run, diff, daily)
+        Log.i("Via", "finished: ${level.campaign.title}, score ${run.score}, accuracy ${"%.3f".format(run.finalAccuracy)}, max combo ${run.maxCombo}")
+        val reward = progress.record(level.campaign.number, run, diff, completed = true)
         progress.sawHowTo()
-        onFinish(Outcome(song, diff, run, reward, loaded.look, loaded.chart))
+        onFinish(Outcome(level, diff, run, reward))
     }
 
-    // Count in: enough lead for the first notes to fall the whole way.
+    // The count-in: from the lanes' reveal, four beats before the first beat.
     LaunchedEffect(Unit) {
-        val first = loaded.chart.notes.firstOrNull()?.timeMs ?: 0f
-        val lead = max(1600.0, board.lookMs + 1000.0 - first)
+        val first = chart.notes.firstOrNull()?.timeMs ?: 0f
+        val lead = max(max(1600.0, board.lookMs + 1000.0 - first), -board.countStartMs + 3.2 * level.manifest.beatMs)
         withFrameNanos { ns -> audio.start(-lead, ns / 1_000_000L) }
     }
 
-    // The frame loop: clock, judging, world, picture.
     LaunchedEffect(paused, finished) {
         if (paused || finished) return@LaunchedEffect
         var last = 0L
@@ -263,23 +240,22 @@ private fun BoardView(
                 audio.frame(nowUp)
                 val judgeNow = (audio.songMsAt(nowUp) - offset).toFloat()
                 val showNow = (audio.songMsAt(nowUp + VISUAL_LEAD_MS) - offset).toFloat()
-                if (autoplay) auto.play(loaded.chart, run, board, judgeNow)
+                if (autoplay) auto.play(chart, run, board, judgeNow)
                 run.update(judgeNow)
                 board.step(dt, showNow, audio.state == GameAudio.State.PLAYING)
                 tick = ns
-                // A miss dips the music for a moment: the song falters with you.
                 duck[0] = max(0f, duck[0] - dt / 0.35f)
-                val end = loaded.chart.lastMs
-                val fade = if (judgeNow > end + 800f) 1f - (judgeNow - end - 800f) / 1400f else 1f
+                val end = chart.lastMs
+                val fade = if (judgeNow > end + 1200f) 1f - (judgeNow - end - 1200f) / 1400f else 1f
                 audio.setVolume(fade * (1f - 0.4f * duck[0]))
                 if (audio.interrupted) pauseNow()
-                if (judgeNow > end + 2200f || (audio.ended && judgeNow > end)) finish()
-                if (!board.failedAt.isNaN() && showNow - board.failedAt > 1600f) finish()
+                if (!pauseAtMs.isNaN() && !autoPaused && judgeNow >= pauseAtMs) { autoPaused = true; pauseNow() }
+                val impact = board.impactAt
+                if ((!impact.isNaN() && showNow - impact > 2000f) || (audio.ended && judgeNow > end)) finish()
             }
         }
     }
 
-    // Leaving the app pauses; so does Back. Back again, paused, quits.
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_PAUSE) pauseNow() }
@@ -324,68 +300,136 @@ private fun BoardView(
                 }
         ) {
             if (tick < 0L) return@Canvas
-            // Insets arrive a frame or two after the first draw: lay out again when they do.
             if (!board.laidOut(size.width, size.height, topInset, bottomInset)) board.layout(size.width, size.height, topInset, bottomInset)
             val now = (audio.songMsAt(tick / 1_000_000L + VISUAL_LEAD_MS) - offset).toFloat()
             board.draw(this, now)
         }
-        IconButton(
-            onClick = { pauseNow() },
-            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 6.dp, end = 6.dp)
-        ) {
-            Icon(Icons.Rounded.Pause, contentDescription = "Pause", tint = Ink.Text.copy(alpha = 0.8f))
-        }
+        Hud(level, diff, run, chart, tick, nowMs = { (audio.songMsAt(tick / 1_000_000L) - offset).toFloat() }, onPause = { pauseNow() })
         if (paused && countdown == 0) {
             PauseCard(
-                song = song,
+                level, diff, run, nowSong(), chart,
                 onResume = { countdown = 3 },
-                onRestart = {
-                    audio.pause()
-                    onRestart()
-                },
+                onRestart = { audio.pause(); onRestart() },
                 onQuit = onQuit
             )
         }
         if (countdown > 0) {
-            Text(
-                countdown.toString(), style = Type.Hero.copy(color = Color.White),
-                modifier = Modifier.align(Alignment.Center)
-            )
+            Text(countdown.toString(), style = Type.Display.copy(fontSize = 96.sp, color = Color.White), modifier = Modifier.align(Alignment.Center))
             LaunchedEffect(countdown) {
-                delay(420)
+                delay(450)
                 if (countdown == 1) {
                     countdown = 0
                     scope.launch {
                         withFrameNanos { ns -> audio.resume(ns / 1_000_000L) }
                         paused = false
                     }
-                } else {
-                    countdown--
-                }
+                } else countdown--
             }
         }
     }
 }
 
+/** The blueprint's HUD: the level and difficulty, progress and time, score, accuracy, the four counts, pause. */
 @Composable
-private fun PauseCard(song: Song, onResume: () -> Unit, onRestart: () -> Unit, onQuit: () -> Unit) {
+internal fun Hud(level: LoadedLevel, diff: Difficulty, run: Run, chart: Chart, tick: Long, nowMs: () -> Float, onPause: () -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val follow = tick
+    val total = level.manifest.durationMs
+    val now = nowMs().coerceIn(0f, total)
+    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))) {
+                LevelArt(level.campaign.world, Modifier.fillMaxSize(), horizon = 0.75f)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(level.campaign.title.uppercase(), style = Type.Strong.copy(fontWeight = FontWeight(900), letterSpacing = 0.08.em))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(diff.label.uppercase(), style = Type.Label.copy(color = Ink.difficulty(diff)))
+                    Text("  ·  ${level.manifest.songTitle}", style = Type.Small.copy(fontSize = 11.sp, color = Ink.Dim), maxLines = 1)
+                }
+            }
+            RoundIcon(Icons.Rounded.Pause, "Pause", size = 42.dp, onClick = onPause)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(durationText(now.toLong()), style = Type.Label.copy(color = Ink.Dim))
+            Spacer(Modifier.width(8.dp))
+            Meter(now / total, Modifier.weight(1f), height = 4.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(durationText(total.toLong()), style = Type.Label.copy(color = Ink.Dim))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                Label("Score", color = Ink.Faint)
+                Text(scoreText(run.score), style = Type.NumberBig.copy(fontSize = 26.sp))
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Label("Accuracy", color = Ink.Faint)
+                Text("%.2f%%".format(run.accuracy * 100f), style = Type.Number.copy(fontSize = 20.sp))
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Count("P", run.perfect, Ink.Gold)
+            Count("GR", run.great, Ink.ElectricBright)
+            Count("GD", run.good, Ink.Good)
+            Count("M", run.miss, Ink.Bad)
+            Spacer(Modifier.weight(1f))
+            Text("MAX ${run.maxCombo}", style = Type.Label.copy(color = Ink.Dim))
+        }
+    }
+}
+
+@Composable
+private fun Count(tag: String, n: Int, c: Color) {
+    Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(tag, style = Type.Label.copy(color = c, fontSize = 10.sp))
+        Spacer(Modifier.width(4.dp))
+        Text("$n", style = Type.Small.copy(fontWeight = FontWeight(800), color = Ink.Text))
+    }
+}
+
+@Composable
+internal fun PauseCard(level: LoadedLevel, diff: Difficulty, run: Run, nowMs: Float, chart: Chart, onResume: () -> Unit, onRestart: () -> Unit, onQuit: () -> Unit) {
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)).pointerInput(Unit) {
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xCC02040C), Color(0xEE02040C)))).pointerInput(Unit) {
             awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
         },
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            Modifier.widthIn(max = 320.dp).fillMaxWidth().padding(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text("Paused", style = Type.Title)
-            Text(song.title, style = Type.Small.copy(color = Ink.Dim), maxLines = 1)
-            Spacer(Modifier.height(8.dp))
-            PillButton("Resume", primary = true, onClick = onResume, modifier = Modifier.fillMaxWidth())
-            PillButton("Restart", onClick = onRestart, modifier = Modifier.fillMaxWidth())
-            PillButton("Quit", onClick = onQuit, modifier = Modifier.fillMaxWidth())
+        Panel(Modifier.widthIn(max = 360.dp).fillMaxWidth().padding(24.dp), padding = 22.dp) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Label("Level ${level.campaign.code} · ${diff.label}", color = Ink.ElectricBright, style = Type.LabelBig)
+                Text("PAUSED", style = Type.Hero.copy(letterSpacing = 0.12.em))
+                Column(Modifier.fillMaxWidth()) {
+                    Meter((nowMs / level.manifest.durationMs).coerceIn(0f, 1f), Modifier.fillMaxWidth(), height = 5.dp)
+                    Spacer(Modifier.height(6.dp))
+                    Row {
+                        Text(durationText(nowMs.toLong().coerceAtLeast(0)), style = Type.Label.copy(color = Ink.Dim))
+                        Spacer(Modifier.weight(1f))
+                        Text(durationText(level.manifest.durationMs.toLong()), style = Type.Label.copy(color = Ink.Dim))
+                    }
+                }
+                Row(Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        Label("Score", color = Ink.Faint)
+                        Text(scoreText(run.score), style = Type.Number)
+                    }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Label("Accuracy", color = Ink.Faint)
+                        Text("%.1f%%".format(run.accuracy * 100f), style = Type.Number)
+                    }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                        Label("Combo", color = Ink.Faint)
+                        Text("${run.combo}", style = Type.Number)
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                GlowButton("Resume", Modifier.fillMaxWidth(), icon = Icons.Rounded.PlayArrow, onClick = onResume)
+                GhostButton("Restart", Modifier.fillMaxWidth(), icon = Icons.Rounded.Replay, onClick = onRestart)
+                GhostButton("Quit level", Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Rounded.ExitToApp, onClick = onQuit)
+            }
         }
     }
 }
@@ -399,9 +443,7 @@ private class AutoPlayer {
         val notes = chart.notes
         for (l in 0 until 4) {
             if (releaseAt[l] >= 0f && now >= releaseAt[l]) {
-                board.release(l)
-                run.release(l, now)
-                releaseAt[l] = -1f
+                board.release(l); run.release(l, now); releaseAt[l] = -1f
             }
         }
         while (next < notes.size && notes[next].timeMs <= now) {

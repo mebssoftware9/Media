@@ -11,48 +11,100 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
-/** Via's colours: black ground, white text, teal for what is live. */
+// ============================================================================
+//  THE LOOK - midnight blue and near-black, electric blue and violet for
+//  what is live, amber and gold kept for what is worth the most
+//
+//  Each lane has its colour for good: 1 electric blue, 2 violet, 3 amber,
+//  4 cyan. Nothing else in the game uses those four as a fill, so a lane is
+//  always its colour.
+// ============================================================================
+
 object Ink {
-    val Ground = Color(0xFF000000)
-    val Raised = Color(0xFF0E0F12)
-    val Card = Color(0xFF15161A)
-    val Line = Color(0x1FFFFFFF)
-    val Fill = Color(0x14FFFFFF)
-    val FillStrong = Color(0x24FFFFFF)
-    val Text = Color(0xFFF4F5F7)
-    val Dim = Color(0xFFA8AEBA)
-    val Faint = Color(0xFF6B7080)
-    val Accent = Color(0xFF2DD4BF)
-    val OnAccent = Color(0xFF04201C)
+    /** Near-black: the ground under everything. */
+    val Ground = Color(0xFF03050C)
+    /** Midnight blue: the sky of the menus. */
+    val Midnight = Color(0xFF07102B)
+    val Deep = Color(0xFF0B1638)
+    /** A panel over the world. */
+    val Panel = Color(0xCC0A1230)
+    val PanelSolid = Color(0xFF0C1533)
+    val Raised = Color(0xFF111C40)
+    val Line = Color(0x2E8FA8FF)
+    val LineStrong = Color(0x557C9BFF)
+    val Fill = Color(0x149FB4FF)
+    val FillStrong = Color(0x269FB4FF)
+
+    val Text = Color(0xFFEEF2FF)
+    val Dim = Color(0xFF9AA6C8)
+    val Faint = Color(0xFF5D6890)
+
+    /** Electric blue: the primary accent. */
+    val Electric = Color(0xFF2E7BFF)
+    val ElectricBright = Color(0xFF6FA6FF)
+    /** Violet: the second accent. */
+    val Violet = Color(0xFF8B5CFF)
+    val Amber = Color(0xFFFFB020)
+    val Cyan = Color(0xFF22D3EE)
+    /** High value only: stars, records, rewards. */
     val Gold = Color(0xFFFFC857)
-    val Flame = Color(0xFFFF8A3D)
-    val Bad = Color(0xFFEF4444)
-    val Good = Color(0xFF34D399)
+    val GoldDeep = Color(0xFFE09A1F)
+
+    val Good = Color(0xFF3BE0A0)
+    val Bad = Color(0xFFFF4D6D)
+
+    /** The four lanes. */
+    val Lanes = arrayOf(Electric, Violet, Amber, Cyan)
+    /** Each lane's colour, lighter, for a note's core. */
+    val LanesBright = arrayOf(Color(0xFF9CC2FF), Color(0xFFC9B3FF), Color(0xFFFFDB8A), Color(0xFF9EF2FF))
+
+    fun judgement(j: Judgement): Color = when (j) {
+        Judgement.PERFECT -> Gold
+        Judgement.GREAT -> ElectricBright
+        Judgement.GOOD -> Good
+        Judgement.MISS -> Bad
+    }
+
+    fun difficulty(d: Difficulty): Color = when (d) {
+        Difficulty.EASY -> Cyan
+        Difficulty.NORMAL -> Electric
+        Difficulty.HARD -> Violet
+    }
 }
 
-val Inter = FontFamily(Font(R.font.inter_variable))
+/** Inter at its real weights (the font is variable): no faked bold anywhere. */
+val Inter = FontFamily(
+    listOf(400, 500, 600, 700, 800, 900).map { Font(R.font.inter_variable, FontWeight(it)) }
+)
 
 object Type {
-    private fun t(size: Float, weight: FontWeight, tracking: Float = 0f, line: Float = 1.25f) = TextStyle(
-        fontFamily = Inter, fontWeight = weight, fontSize = size.sp,
+    private fun t(size: Float, weight: Int, tracking: Float = 0f, line: Float = 1.25f) = TextStyle(
+        fontFamily = Inter, fontWeight = FontWeight(weight), fontSize = size.sp,
         letterSpacing = (tracking / size).em, lineHeight = (size * line).sp, color = Ink.Text
     )
-    val Hero = t(44f, FontWeight.ExtraBold, -1.4f, 1.05f)
-    val Title = t(26f, FontWeight.Bold, -0.6f, 1.15f)
-    val Section = t(18f, FontWeight.SemiBold, -0.2f)
-    val Body = t(15f, FontWeight.Normal, 0f, 1.4f)
-    val Strong = t(15f, FontWeight.SemiBold, -0.1f)
-    val Small = t(13f, FontWeight.Medium, 0f, 1.35f)
-    val Micro = t(11f, FontWeight.SemiBold, 0.8f)
-    val Number = t(20f, FontWeight.Bold, -0.3f)
+    /** The level's name on its own screen. */
+    val Display = t(46f, 900, -1.2f, 1.0f)
+    val Hero = t(36f, 900, -0.8f, 1.05f)
+    val Title = t(24f, 800, -0.4f, 1.15f)
+    val Section = t(17f, 700, -0.1f)
+    val Body = t(15f, 400, 0f, 1.4f)
+    val Strong = t(15f, 600, 0f)
+    val Small = t(13f, 500, 0f, 1.35f)
+    /** Upper-case labels, spaced out: LEVEL 01, DAILY CHALLENGES. */
+    val Label = t(11f, 700, 1.6f)
+    val LabelBig = t(13f, 800, 2.2f)
+    val Number = t(22f, 800, -0.3f)
+    val NumberBig = t(30f, 900, -0.6f)
+    val Button = t(16f, 800, 1.2f)
 }
 
 @Composable
 fun GameTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Ink.Accent, onPrimary = Ink.OnAccent,
-            background = Ink.Ground, surface = Ink.Raised, onSurface = Ink.Text, onBackground = Ink.Text
+            primary = Ink.Electric, onPrimary = Color.White,
+            secondary = Ink.Violet,
+            background = Ink.Ground, surface = Ink.PanelSolid, onSurface = Ink.Text, onBackground = Ink.Text
         ),
         content = content
     )

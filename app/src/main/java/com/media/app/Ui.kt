@@ -1,0 +1,333 @@
+package com.media.app
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+
+// ============================================================================
+//  THE PARTS every screen is made of: buttons, panels, stars, the
+//  difficulty picker, the player's level ring, a level's art
+// ============================================================================
+
+/** The big action: Play, Replay, Continue. Electric blue into violet, lit from below. */
+@Composable
+fun GlowButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    colors: List<Color> = listOf(Ink.Electric, Ink.Violet),
+    enabled: Boolean = true,
+    height: Dp = 58.dp,
+    onClick: () -> Unit
+) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val shape = RoundedCornerShape(height / 2)
+    Box(
+        modifier
+            .height(height)
+            .scale(if (pressed) 0.97f else 1f)
+            .drawBehind {
+                if (enabled) {
+                    val r = size.height / 2f
+                    drawRoundRect(
+                        Brush.radialGradient(listOf(colors.first().copy(alpha = 0.45f), Color.Transparent), center = Offset(size.width / 2f, size.height), radius = size.width * 0.6f),
+                        topLeft = Offset(-r, 0f), size = Size(size.width + 2 * r, size.height + r)
+                    )
+                }
+            }
+            .clip(shape)
+            .background(if (enabled) Brush.horizontalGradient(colors) else Brush.horizontalGradient(listOf(Ink.Fill, Ink.Fill)))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.05f))), shape)
+            .clickable(interactionSource = src, indication = null, enabled = enabled, onClick = onClick)
+            .padding(horizontal = 26.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = if (enabled) Color.White else Ink.Faint, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(text.uppercase(), style = Type.Button.copy(color = if (enabled) Color.White else Ink.Faint), maxLines = 1)
+        }
+    }
+}
+
+/** A quieter action: glass, outlined. */
+@Composable
+fun GhostButton(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    height: Dp = 52.dp,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(height / 2)
+    Box(
+        modifier
+            .height(height)
+            .clip(shape)
+            .background(Ink.Fill)
+            .border(1.dp, Ink.LineStrong, shape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 20.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = if (enabled) Ink.Text else Ink.Faint, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(text.uppercase(), style = Type.Button.copy(fontSize = Type.Button.fontSize * 0.88f, color = if (enabled) Ink.Text else Ink.Faint), maxLines = 1)
+        }
+    }
+}
+
+/** A round icon button on glass: pause, back, settings. */
+@Composable
+fun RoundIcon(icon: ImageVector, description: String, modifier: Modifier = Modifier, size: Dp = 44.dp, tint: Color = Ink.Text, onClick: () -> Unit) {
+    Box(
+        modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(Ink.Panel)
+            .border(1.dp, Ink.Line, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(size * 0.5f))
+    }
+}
+
+/** Glass over the world: a panel with a lit top edge. */
+@Composable
+fun Panel(
+    modifier: Modifier = Modifier,
+    accent: Color = Ink.Electric,
+    corner: Dp = 20.dp,
+    padding: Dp = 16.dp,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(corner)
+    Box(
+        modifier
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xE60E1838), Color(0xF0070D24))))
+            .border(1.dp, Brush.verticalGradient(listOf(accent.copy(alpha = 0.55f), Ink.Line, Ink.Line.copy(alpha = 0.08f))), shape)
+            .padding(padding),
+        content = content
+    )
+}
+
+/** Upper-case, spaced: a heading over a group. */
+@Composable
+fun Label(text: String, modifier: Modifier = Modifier, color: Color = Ink.Dim, style: TextStyle = Type.Label) {
+    Text(text.uppercase(), style = style.copy(color = color), modifier = modifier, maxLines = 1)
+}
+
+/** A five-pointed star, filled or outlined. */
+fun DrawScope.star(center: Offset, r: Float, color: Color, filled: Boolean, strokeWidth: Float = r * 0.14f) {
+    val p = Path()
+    for (i in 0 until 10) {
+        val a = -PI / 2 + i * PI / 5
+        val rr = if (i % 2 == 0) r else r * 0.45f
+        val x = center.x + (cos(a) * rr).toFloat()
+        val y = center.y + (sin(a) * rr).toFloat()
+        if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+    }
+    p.close()
+    if (filled) drawPath(p, color) else drawPath(p, color, style = Stroke(strokeWidth))
+}
+
+/** [earned] of [of] stars, gold; the rest outlined. [lit] 0..1 per star animates their arrival. */
+@Composable
+fun Stars(earned: Int, size: Dp, modifier: Modifier = Modifier, of: Int = 3, gap: Dp = 4.dp, lit: FloatArray? = null) {
+    val d = LocalDensity.current
+    Canvas(modifier.size(width = size * of + gap * (of - 1), height = size)) {
+        val r = size.toPx() / 2f
+        for (i in 0 until of) {
+            val c = Offset(r + i * (size + gap).toPx(), r)
+            val on = i < earned
+            val k = lit?.getOrNull(i) ?: 1f
+            if (on && k > 0f) {
+                star(c, r * 1.25f * k, Ink.Gold.copy(alpha = 0.18f * k), true)
+                star(c, r * (0.7f + 0.3f * k), lerp(Ink.GoldDeep, Ink.Gold, k), true)
+            } else {
+                star(c, r * 0.92f, Ink.Faint.copy(alpha = 0.7f), false, with(d) { 1.5.dp.toPx() })
+            }
+        }
+    }
+}
+
+/** Easy, Normal, Hard: each in its colour, with the stars earned on it. */
+@Composable
+fun DifficultyPicker(selected: Difficulty, onSelect: (Difficulty) -> Unit, modifier: Modifier = Modifier, stars: (Difficulty) -> Int = { 0 }) {
+    Row(
+        modifier
+            .height(56.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0x99050A1C))
+            .border(1.dp, Ink.Line, RoundedCornerShape(16.dp))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        for (d in Difficulty.entries) {
+            val on = d == selected
+            val c = Ink.difficulty(d)
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (on) Brush.verticalGradient(listOf(c.copy(alpha = 0.42f), c.copy(alpha = 0.16f))) else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent)))
+                    .then(if (on) Modifier.border(1.dp, c.copy(alpha = 0.9f), RoundedCornerShape(12.dp)) else Modifier)
+                    .clickable { onSelect(d) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(d.label.uppercase(), style = Type.Label.copy(fontSize = Type.Label.fontSize * 1.1f, color = if (on) Color.White else Ink.Dim))
+                Spacer(Modifier.height(3.dp))
+                Stars(stars(d), 9.dp, gap = 2.dp)
+            }
+        }
+    }
+}
+
+/** A thin bar, filled to [fraction]. */
+@Composable
+fun Meter(fraction: Float, modifier: Modifier = Modifier, colors: List<Color> = listOf(Ink.Electric, Ink.Violet), height: Dp = 6.dp) {
+    Box(modifier.height(height).clip(RoundedCornerShape(height)).background(Color(0x22FFFFFF))) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(height)).background(Brush.horizontalGradient(colors)))
+    }
+}
+
+/** The player's level, in a ring that fills with experience. */
+@Composable
+fun LevelRing(level: Int, fraction: Float, size: Dp = 48.dp) {
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val sw = 3.5.dp.toPx()
+            drawCircle(Color(0xFF0A1430), radius = this.size.minDimension / 2f)
+            drawArc(Color(0x33FFFFFF), 0f, 360f, false, topLeft = Offset(sw / 2, sw / 2), size = Size(this.size.width - sw, this.size.height - sw), style = Stroke(sw))
+            drawArc(
+                Brush.sweepGradient(listOf(Ink.Electric, Ink.Violet, Ink.Electric)), -90f, 360f * fraction.coerceIn(0f, 1f), false,
+                topLeft = Offset(sw / 2, sw / 2), size = Size(this.size.width - sw, this.size.height - sw), style = Stroke(sw, cap = StrokeCap.Round)
+            )
+        }
+        Text("$level", style = Type.Section.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(900)), textAlign = TextAlign.Center)
+    }
+}
+
+/** A small icon and a value on glass: streak, stars. */
+@Composable
+fun StatChip(icon: ImageVector, text: String, tint: Color, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(17.dp))
+            .background(Ink.Panel)
+            .border(1.dp, Ink.Line, RoundedCornerShape(17.dp))
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(text, style = Type.Strong.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(800)))
+    }
+}
+
+/**
+ * A level's world as a picture: its arena, drawn by the game. [animated]
+ * keeps it moving to a steady beat (the featured level); otherwise it is one
+ * still frame. [locked] darkens it under a lock.
+ */
+@Composable
+fun LevelArt(world: World, modifier: Modifier = Modifier, animated: Boolean = false, locked: Boolean = false, horizon: Float = 0.62f, seed: Long = 3L) {
+    val density = LocalDensity.current.density
+    val arena = remember(world) { Arena(world, density * 0.62f, seed, rich = animated) }
+    val attract = remember(world) { AttractSignal().also { s -> repeat(40) { s.step(1f / 30f); arena.step(1f / 30f, s.signal) } } }
+    var tick by remember { mutableLongStateOf(0L) }
+    if (animated) LaunchedEffect(world) {
+        var last = 0L
+        while (true) withFrameNanos { ns ->
+            val dt = if (last == 0L) 0f else ((ns - last) / 1e9f).coerceIn(0f, 0.05f)
+            last = ns
+            attract.step(dt); arena.step(dt, attract.signal)
+            tick = ns
+        }
+    }
+    Box(modifier) {
+        Canvas(Modifier.fillMaxSize()) {
+            if (tick < 0L) return@Canvas
+            if (locked) attract.signal.light = 0.25f
+            arena.draw(this, size.width, size.height, size.width / 2f, size.height * horizon, attract.signal)
+            if (locked) drawRect(Color(0xAA02040C))
+        }
+        if (locked) {
+            Box(
+                Modifier.align(Alignment.Center).size(min(44f, 999f).dp).clip(CircleShape).background(Color(0xCC050A1C)).border(1.dp, Ink.LineStrong, CircleShape),
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Rounded.Lock, contentDescription = "Locked", tint = Ink.Dim, modifier = Modifier.size(20.dp)) }
+        }
+    }
+}
+
+fun durationText(ms: Long): String {
+    val s = (ms / 1000).toInt().coerceAtLeast(0)
+    return "%d:%02d".format(s / 60, s % 60)
+}
+
+fun scoreText(v: Long): String = "%,d".format(v)

@@ -68,6 +68,18 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    // The screens render on the JVM (Robolectric, real Skia) so their look can
+    // be checked without a phone: ./gradlew :app:testDebugUnitTest -Pvia.shots
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                it.systemProperty("via.shots", project.findProperty("via.shots")?.toString() ?: "")
+                it.systemProperty("robolectric.graphicsMode", "NATIVE")
+                it.maxHeapSize = "3g"
+            }
+        }
+    }
     buildFeatures {
         compose = true
         // BuildConfig.VERSION_NAME — Settings and About both hardcoded "1.0"
@@ -91,9 +103,12 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
     // androidx.lifecycle.compose.LocalLifecycleOwner: a run pauses when the app leaves.
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
-    // The cover's colours become the world's.
-    implementation("androidx.palette:palette-ktx:1.0.0")
     // The song, and the clock the notes are judged against.
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-common:1.4.1")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

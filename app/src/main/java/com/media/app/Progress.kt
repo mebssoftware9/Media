@@ -6,26 +6,17 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.TimeZone
-import kotlin.math.min
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 // ============================================================================
-//  PROGRESS - what keeps a player coming back, kept on the phone
+//  PROGRESS - the player's records, kept on the phone
 //
-//  Bests per song and difficulty (with the run's pace, so the next try can
-//  race it), experience and level, and a daily streak that forgives: a
-//  freeze is earned every seven days in a row and covers one missed day.
-//  Nothing leaves the phone.
+//  A record per level and difficulty (each difficulty's best is its own),
+//  stars, experience and level, a daily streak that forgives one missed day
+//  a week, the day's challenges and the achievements. Works offline; a
+//  later account can sync it.
 // ============================================================================
-
-class Best(
-    val score: Long,
-    val accuracy: Float,
-    val grade: Grade,
-    val fullCombo: Boolean,
-    val allPerfect: Boolean,
-    val pace: LongArray?
-)
 
 class GameSettings(
     /** Added to every press: positive when the music reaches you late (Bluetooth). */
@@ -33,73 +24,80 @@ class GameSettings(
     /** Note speed 1..10; 5 is each difficulty's own. */
     val speed: Int = 5,
     val haptics: Boolean = true,
-    /** Sparks, rings and the world's full detail. Off for older phones. */
+    /** Sparks, haze and the arena's full detail. Off for older phones. */
     val effects: Boolean = true,
+    /** Softer bursts and no strobing beams. */
+    val reducedFlash: Boolean = false,
     val difficulty: Difficulty = Difficulty.NORMAL
 ) {
     fun lookMs(d: Difficulty): Float = d.lookMs * 5f / speed.coerceIn(1, 10)
+
+    fun copy(
+        offsetMs: Int = this.offsetMs, speed: Int = this.speed, haptics: Boolean = this.haptics,
+        effects: Boolean = this.effects, reducedFlash: Boolean = this.reducedFlash, difficulty: Difficulty = this.difficulty
+    ) = GameSettings(offsetMs, speed, haptics, effects, reducedFlash, difficulty)
 }
+
+/** A level's best on one difficulty. */
+class LevelRecord(
+    val score: Long,
+    val accuracy: Float,
+    val stars: Int,
+    val maxCombo: Int,
+    val fullCombo: Boolean,
+    val plays: Int
+)
 
 class Profile(
     val xp: Long,
     val streak: Int,
     val lastDay: Long,
     val freezes: Int,
-    val dailyDay: Long,
     val plays: Int,
-    val seenHowTo: Boolean
-)
-
-class Reward(
-    val xp: Int,
-    val newBest: Boolean,
-    val previous: Best?,
-    val levelBefore: Int,
-    val levelAfter: Int,
-    val streak: Int,
-    val streakGrew: Boolean,
-    val usedFreeze: Boolean,
-    val earnedFreeze: Boolean,
-    val daily: Boolean
-)
-
-/** BPM and how busy each difficulty is, once a song has been charted. */
-class LevelMeta(val bpm: Int, val levels: IntArray)
-
-object Leveling {
-    /** XP to go from [level] to the next. */
-    fun need(level: Int): Long = 300L + 120L * (level - 1)
-
-    fun levelOf(xp: Long): Int {
-        var l = 1
-        var left = xp
-        while (left >= need(l)) { left -= need(l); l++ }
-        return l
-    }
-
-    /** XP into the current level, and what the level needs. */
-    fun within(xp: Long): Pair<Long, Long> {
-        var l = 1
-        var left = xp
-        while (left >= need(l)) { left -= need(l); l++ }
-        return left to need(l)
-    }
+    val seenHowTo: Boolean,
+    val bestCombo: Int,
+    val perfects: Long
+) {
+    val level: Int get() = Leveling.levelOf(xp)
 }
 
-class Progress private constructor(context: Context) {
-    private val prefs = context.getSharedPreferences("via_game", Context.MODE_PRIVATE)
+/** What a finished run earned, for the results. */
+class Reward(
+    val summary: RunSummary,
+    val xp: Int,
+    val levelBefore: Int,
+    val levelAfter: Int,
+    val newRecord: Boolean,
+    val previous: LevelRecord?,
+    val starsBefore: Int,
+    val challengesDone: List<Challenge>,
+    val achievements: List<Achievement>,
+    val unlocked: List<CampaignLevel>,
+    val streak: Int,
+    val streakGrew: Boolean
+)
+
+class Progress private constructor(context: Context) : Records {
+    private val prefs = context.getSharedPreferences("via_campaign", Context.MODE_PRIVATE)
 
     var settings by mutableStateOf(loadSettings())
         private set
     var profile by mutableStateOf(loadProfile())
         private set
-    /** Bumped on every saved best: reading it makes a screen follow the bests. */
-    var bests by mutableIntStateOf(0)
+    /** Bumped on every save: reading it makes a screen follow the records. */
+    var version by mutableIntStateOf(0)
         private set
 
     fun today(): Long {
         val now = System.currentTimeMillis()
         return (now + TimeZone.getDefault().getOffset(now)) / 86_400_000L
+    }
+
+    /** Milliseconds until the day's challenges change. */
+    fun msToNextDay(): Long {
+        val now = System.currentTimeMillis()
+        val local = now + TimeZone.getDefault().getOffset(now)
+        return 86_400_000L - Math.floorMod(local, 86_400_000L)
     }
 
     /** The streak as it stands today: gone if a day was missed with no freeze to cover it. */
@@ -113,14 +111,12 @@ class Progress private constructor(context: Context) {
         }
     }
 
-    fun playedToday(): Boolean = profile.lastDay == today()
-    fun dailyDone(): Boolean = profile.dailyDay == today()
-
     fun update(s: GameSettings) {
         settings = s
         prefs.edit()
             .putInt("offset", s.offsetMs).putInt("speed", s.speed)
             .putBoolean("haptics", s.haptics).putBoolean("effects", s.effects)
+            .putBoolean("reducedFlash", s.reducedFlash)
             .putString("difficulty", s.difficulty.name)
             .apply()
     }
@@ -131,159 +127,144 @@ class Progress private constructor(context: Context) {
         profile = loadProfile()
     }
 
-    fun best(song: Song, d: Difficulty): Best? {
-        @Suppress("UNUSED_VARIABLE") val follow = bests
-        val raw = prefs.getString("b|${song.key}|${d.name}", null) ?: return null
+    // ------------------------------------------------------------ records --
+
+    fun record(level: Int, d: Difficulty): LevelRecord? {
+        @Suppress("UNUSED_VARIABLE") val follow = version
+        val raw = prefs.getString("r|$level|${d.name}", null) ?: return null
         return runCatching {
             val f = raw.split(';')
-            Best(
-                score = f[0].toLong(),
-                accuracy = f[1].toInt() / 10000f,
-                grade = Grade.valueOf(f[2]),
-                fullCombo = f[3] == "1",
-                allPerfect = f[4] == "1",
-                pace = f.getOrNull(5)?.takeIf { it.isNotEmpty() }?.split(',')?.map { it.toLong() }?.toLongArray()
-            )
+            LevelRecord(f[0].toLong(), f[1].toInt() / 10000f, f[2].toInt(), f[3].toInt(), f[4] == "1", f[5].toInt())
         }.getOrNull()
     }
 
-    fun meta(song: Song): LevelMeta? {
-        @Suppress("UNUSED_VARIABLE") val follow = bests
-        val raw = prefs.getString("m|${song.key}", null) ?: return null
-        return runCatching {
-            val f = raw.split(',').map { it.toInt() }
-            LevelMeta(f[0], intArrayOf(f[1], f[2], f[3]))
-        }.getOrNull()
+    override fun stars(level: Int): Int = Difficulty.entries.maxOf { record(level, it)?.stars ?: 0 }
+    override fun completed(level: Int): Boolean = Difficulty.entries.any { record(level, it) != null }
+
+    fun levelsCompleted(): Int = Campaign.levels.count { completed(it.number) }
+
+    // -------------------------------------------------------- challenges --
+
+    /** Today's three challenges, each with its progress. */
+    fun challenges(): List<Pair<Challenge, Int>> {
+        @Suppress("UNUSED_VARIABLE") val follow = version
+        val day = today()
+        val fresh = prefs.getLong("chDay", -1L) != day
+        return Challenge.forDay(day).map { it to if (fresh) 0 else prefs.getInt("ch|${it.name}", 0) }
     }
 
-    fun noteLevel(song: Song, d: Difficulty, chart: Chart) {
-        val old = meta(song)
-        val levels = old?.levels?.copyOf() ?: IntArray(3)
-        if (old?.bpm == chart.bpm && levels[d.ordinal] == chart.level) return
-        levels[d.ordinal] = chart.level
-        prefs.edit().putString("m|${song.key}", "${chart.bpm},${levels[0]},${levels[1]},${levels[2]}").apply()
-        bests++
+    fun achievement(a: Achievement): Int {
+        @Suppress("UNUSED_VARIABLE") val follow = version
+        return prefs.getInt("ach|${a.name}", 0)
     }
 
-    /** A finished run: its best, its XP, the day's streak. */
-    fun record(song: Song, run: Run, d: Difficulty, daily: Boolean): Reward {
+    fun achievementsDone(): Int = Achievement.entries.count { achievement(it) >= it.target }
+
+    // ------------------------------------------------------- a finished run --
+
+    fun record(level: Int, run: Run, d: Difficulty, completed: Boolean): Reward {
+        val summary = RunSummary(level, d, run.score, run.finalAccuracy, run.maxCombo, run.perfect, run.great, run.good, run.miss, completed)
         val before = profile
-        val prev = best(song, d)
-        val acc = run.finalAccuracy
-        val grade = Grade.of(acc)
-        val newBest = !run.failed && (prev == null || run.score > prev.score)
+        val prev = record(level, d)
+        val starsBefore = stars(level)
+        val unlockedBefore = Campaign.levels.filter { Campaign.unlocked(it, this) }.map { it.number }.toSet()
         val e = prefs.edit()
-        if (newBest) {
-            e.putString(
-                "b|${song.key}|${d.name}",
-                listOf(
-                    run.score.toString(), (acc * 10000).roundToInt().toString(), grade.name,
-                    if (run.fullCombo || prev?.fullCombo == true) "1" else "0",
-                    if (run.allPerfect || prev?.allPerfect == true) "1" else "0",
-                    run.pace.joinToString(",")
-                ).joinToString(";")
+
+        // The record: the best score keeps its run; stars and full combo are kept at their best.
+        val newRecord = completed && (prev == null || run.score > prev.score)
+        if (completed) {
+            val keep = if (newRecord || prev == null) summary.let { LevelRecord(it.score, it.accuracy, it.stars, it.maxCombo, it.noMiss, 0) } else prev
+            val rec = LevelRecord(
+                keep.score, keep.accuracy, max(summary.stars, prev?.stars ?: 0), max(summary.maxCombo, prev?.maxCombo ?: 0),
+                summary.noMiss || prev?.fullCombo == true, (prev?.plays ?: 0) + 1
             )
-        } else if (prev != null && !run.failed && (run.fullCombo && !prev.fullCombo)) {
-            // A full combo is kept even when the score was not a best.
-            e.putString(
-                "b|${song.key}|${d.name}",
-                listOf(
-                    prev.score.toString(), (prev.accuracy * 10000).roundToInt().toString(), prev.grade.name, "1",
-                    if (prev.allPerfect || run.allPerfect) "1" else "0", prev.pace?.joinToString(",") ?: ""
-                ).joinToString(";")
-            )
+            e.putString("r|$level|${d.name}", listOf(
+                rec.score, (rec.accuracy * 10000).roundToInt(), rec.stars, rec.maxCombo, if (rec.fullCombo) 1 else 0, rec.plays
+            ).joinToString(";"))
         }
+        e.commit()
+        version++
 
-        // Experience: accuracy and length, more for harder, half for a fall.
-        val minutes = (run.chart.lastMs / 60000f).coerceIn(0.6f, 2.5f)
-        var xp = (40f + 160f * acc) * d.xp * minutes
-        if (run.failed) xp *= 0.5f
-        if (newBest && prev != null) xp += 50f
-        if (run.fullCombo && prev?.fullCombo != true) xp += 100f
-        val isDaily = daily && before.dailyDay != today() && !run.failed
-        if (isDaily) xp *= 2f
-        val gained = xp.roundToInt()
+        // The day's challenges.
+        val day = today()
+        if (prefs.getLong("chDay", -1L) != day) {
+            val c = prefs.edit().putLong("chDay", day)
+            for (ch in Challenge.entries) c.remove("ch|${ch.name}")
+            c.commit()
+        }
+        val done = ArrayList<Challenge>()
+        var challengeXp = 0
+        val ce = prefs.edit()
+        for (ch in Challenge.forDay(day)) {
+            val was = prefs.getInt("ch|${ch.name}", 0)
+            val now = (if (ch.adds) was + ch.progressOf(summary) else max(was, ch.progressOf(summary))).coerceAtMost(ch.target)
+            ce.putInt("ch|${ch.name}", now)
+            if (was < ch.target && now >= ch.target) { done.add(ch); challengeXp += ch.xp }
+        }
+        ce.commit()
 
-        // The streak: one day more, a freeze over one missed day, else a fresh start.
-        val t = today()
+        // Achievements.
+        val levelsDone = levelsCompleted()
+        val unlockedNow = ArrayList<Achievement>()
+        val ae = prefs.edit()
+        for (a in Achievement.entries) {
+            val was = prefs.getInt("ach|${a.name}", 0)
+            val now = a.progress(was, summary, levelsDone)
+            if (now != was) ae.putInt("ach|${a.name}", now)
+            if (was < a.target && now >= a.target) unlockedNow.add(a)
+        }
+        ae.commit()
+
+        // Experience and the streak.
+        val newStars = max(0, stars(level) - starsBefore)
+        val xp = Leveling.xpFor(summary, newStars) + challengeXp
+        val t = day
+        val streakBefore = streakNow()
         var streak = before.streak
         var freezes = before.freezes
-        var usedFreeze = false
-        var earned = false
-        val grew = before.lastDay != t
-        if (grew) {
+        var grew = false
+        if (completed && before.lastDay != t) {
             val gap = t - before.lastDay
             streak = when {
                 gap == 1L -> streak + 1
-                gap == 2L && freezes > 0 -> { freezes--; usedFreeze = true; streak + 1 }
+                gap == 2L && freezes > 0 -> { freezes--; streak + 1 }
                 else -> 1
             }
-            if (streak % 7 == 0 && freezes < 2) { freezes++; earned = true }
+            grew = streak > streakBefore
+            if (streak % 7 == 0) freezes = (freezes + 1).coerceAtMost(2)
         }
-        val xpAfter = before.xp + gained
-        e.putLong("xp", xpAfter).putInt("streak", streak).putLong("lastDay", t).putInt("freezes", freezes)
+        prefs.edit()
+            .putLong("xp", before.xp + xp)
+            .putInt("streak", streak).putLong("lastDay", if (completed) t else before.lastDay).putInt("freezes", freezes)
             .putInt("plays", before.plays + 1)
-        if (isDaily) e.putLong("dailyDay", t)
-        e.apply()
+            .putInt("bestCombo", max(before.bestCombo, run.maxCombo))
+            .putLong("perfects", before.perfects + run.perfect)
+            .commit()
         profile = loadProfile()
-        bests++
+        version++
+
+        val unlocked = Campaign.levels.filter { it.number !in unlockedBefore && Campaign.unlocked(it, this) }
         return Reward(
-            xp = gained, newBest = newBest, previous = prev,
-            levelBefore = Leveling.levelOf(before.xp), levelAfter = Leveling.levelOf(xpAfter),
-            streak = streak, streakGrew = grew, usedFreeze = usedFreeze, earnedFreeze = earned, daily = isDaily
+            summary, xp, Leveling.levelOf(before.xp), Leveling.levelOf(before.xp + xp), newRecord, prev, starsBefore,
+            done, unlockedNow, unlocked, streak, grew
         )
     }
 
-    /** The pace a best run kept, at [progress] 0..1 of the chart. */
-    fun paceAt(best: Best?, progress: Float): Long? {
-        val p = best?.pace ?: return null
-        if (p.size < 2) return null
-        val x = progress.coerceIn(0f, 1f) * (p.size - 1)
-        val i = min(p.size - 2, x.toInt())
-        val f = x - i
-        return (p[i] + (p[i + 1] - p[i]) * f).toLong()
-    }
-
     private fun loadSettings() = GameSettings(
-        offsetMs = prefs.getInt("offset", 0),
-        speed = prefs.getInt("speed", 5),
-        haptics = prefs.getBoolean("haptics", true),
-        effects = prefs.getBoolean("effects", true),
-        difficulty = runCatching { Difficulty.valueOf(prefs.getString("difficulty", null) ?: "") }.getOrDefault(Difficulty.NORMAL)
+        prefs.getInt("offset", 0), prefs.getInt("speed", 5), prefs.getBoolean("haptics", true),
+        prefs.getBoolean("effects", true), prefs.getBoolean("reducedFlash", false),
+        runCatching { Difficulty.valueOf(prefs.getString("difficulty", "NORMAL")!!) }.getOrDefault(Difficulty.NORMAL)
     )
 
     private fun loadProfile() = Profile(
-        xp = prefs.getLong("xp", 0L),
-        streak = prefs.getInt("streak", 0),
-        lastDay = prefs.getLong("lastDay", -10L),
-        freezes = prefs.getInt("freezes", 0),
-        dailyDay = prefs.getLong("dailyDay", -10L),
-        plays = prefs.getInt("plays", 0),
-        seenHowTo = prefs.getBoolean("howto", false)
+        prefs.getLong("xp", 0L), prefs.getInt("streak", 0), prefs.getLong("lastDay", -10L), prefs.getInt("freezes", 0),
+        prefs.getInt("plays", 0), prefs.getBoolean("howto", false), prefs.getInt("bestCombo", 0), prefs.getLong("perfects", 0L)
     )
-
-    /** Today's song: chosen the first time it is asked for today, then the same all day. */
-    fun daily(songs: List<Song>): Song? {
-        val t = today()
-        if (prefs.getLong("dailyPickDay", -1L) == t) {
-            val kept = prefs.getString("dailyPickKey", null)
-            songs.firstOrNull { it.key == kept }?.let { return it }
-        }
-        val s = dailyPick(songs, t) ?: return null
-        prefs.edit().putLong("dailyPickDay", t).putString("dailyPickKey", s.key).apply()
-        return s
-    }
 
     companion object {
         @Volatile private var instance: Progress? = null
-        fun get(context: Context): Progress =
-            instance ?: synchronized(this) { instance ?: Progress(context.applicationContext).also { instance = it } }
-
-        /** A song for [day], from a hash of it: a different one tomorrow. */
-        fun dailyPick(songs: List<Song>, day: Long): Song? {
-            if (songs.isEmpty()) return null
-            val h = ((day * 2654435761L) xor (day ushr 3)) and 0x7fffffff
-            return songs[(h % songs.size).toInt()]
+        fun get(context: Context): Progress = instance ?: synchronized(this) {
+            instance ?: Progress(context.applicationContext).also { instance = it }
         }
     }
 }

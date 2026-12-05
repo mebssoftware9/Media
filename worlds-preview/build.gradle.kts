@@ -1,12 +1,12 @@
-// The app's pure-Kotlin parts on the plain JVM. Living Worlds: the world engine (LivingWorld.kt) and the
-// analysis it hears (SoundShape.kt, BeatGrid.kt) are pure Kotlin, compiled
-// here straight from the app's own source files, so the tests and the
-// PNG/GIF previews run with the full JDK (AWT, ImageIO). Android unit tests
-// compile against android.jar, which has no java.awt.
+// The game's pure-Kotlin core on the plain JVM: the chart model, the judging
+// and scoring (Run.kt), the level files' reader (LevelData.kt) and the
+// campaign's rules (Campaign.kt), compiled straight from the app's own
+// sources, so the tests read the bundled Level 01 exactly as the game does.
 //
-// Also the chapter reader (ChapterReader.kt, on TagReader.kt's ByteSource).
+// The audio analysis the chart tool uses (SoundShape.kt, BeatGrid.kt) lives
+// here, not in the app: levels are charted ahead of time (LevelMaker).
 //
-//   ./gradlew :worlds-preview:test     -> worlds-preview/build/living-worlds
+//   ./gradlew :worlds-preview:test
 plugins {
     id("org.jetbrains.kotlin.jvm")
 }
@@ -24,16 +24,13 @@ sourceSets {
     main {
         kotlin.srcDir("../app/src/main/java")
         kotlin.include(
-            "com/media/app/LivingWorld.kt",
-            "com/media/app/SoundShape.kt",
-            "com/media/app/BeatGrid.kt",
-            // The game: charts, judging, and the Originals' synth.
             "com/media/app/Chart.kt",
             "com/media/app/Run.kt",
-            "com/media/app/Synth.kt",
-            // Chapters for podcasts and audiobooks, on TagReader's byte source.
-            "com/media/app/ChapterReader.kt",
-            "com/media/app/TagReader.kt"
+            "com/media/app/LevelData.kt",
+            "com/media/app/Campaign.kt",
+            // Tooling only: the chart tool's ears.
+            "com/media/app/SoundShape.kt",
+            "com/media/app/BeatGrid.kt"
         )
     }
 }
@@ -43,8 +40,7 @@ dependencies {
 }
 
 tasks.test {
-    systemProperty("java.awt.headless", "true")
-    // The previews are the point: always run, never "up to date".
-    outputs.upToDateWhen { false }
+    // The bundled level's files are read from the app's assets.
+    systemProperty("level.dir", rootProject.file("app/src/main/assets/levels/level-01").absolutePath)
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 # Via, the game, on a real Android: installs the debug build on the emulator
-# the workflow started, puts test songs in the phone's music, and keeps what
-# the screen shows in screens/ - home, a whole song played by the debug
-# autoplay (stills, a burst made into a GIF, a screen recording, the
-# results), each Original's world, a song from the phone's own music played
-# with taps, and the options. UI dumps and the log go to screens/debug/.
-# Fails if the app crashed.
+# the workflow started and keeps what the screen shows at every stage in
+# screens/ - Home, the campaign's Levels, Level 01's own screen, Level 01
+# played start to finish by the debug autoplay (preparing, the lanes lit one
+# by one, the count-in, the opening, the drops, the final drop, the finale's
+# impact; stills, a burst made into a GIF and a screen recording), the
+# results, a pause, Home after the run, the Player Hub (challenges,
+# achievements, leaderboards), the settings and the tap test, and a level
+# played with real taps. UI dumps and the log go to screens/debug/. Fails if
+# the app crashed.
 #
-#   bash tools/game_screenshots.sh APK TRACKS_DIR
+#   bash tools/game_screenshots.sh APK
 #
 # Run by .github/workflows/game-check.yml inside android-emulator-runner.
 set -u
 APK="$1"
-TRACKS="$2"
 PKG=app.devbangs.media
 ACT=com.media.app.MainActivity
 OUT=screens
@@ -76,8 +78,8 @@ burst() {
     -loop 0 "$OUT/$name.gif" || echo "gif $name failed"
 }
 
-# The app logs "ready: <song>" when a song has loaded and "finished: <song>"
-# when its results come up (tag Via). The board is one canvas a UI dump
+# The app logs "ready: <level>" when a level has loaded and "finished:
+# <level>" when its results come up (tag Via). The board is one canvas a UI dump
 # cannot see into, so these lines are how the script knows where it is.
 logcount() {
   adb logcat -d -s Via:V 2>/dev/null | grep -c "$1"
@@ -108,108 +110,114 @@ adb shell svc power stayon true
 # dialog covers the screenshots. Hidden; a crash of ours is still caught from
 # the log, below.
 adb shell settings put global hide_error_dialogs 1
-
-echo "== songs into the phone's music"
-adb shell mkdir -p /sdcard/Music/via-test
-for f in "$TRACKS"/*.mp3; do
-  adb push "$f" /sdcard/Music/via-test/ >/dev/null
-done
-adb shell content call --method scan_volume --uri content://media --arg external_primary >/dev/null 2>&1 || true
-for f in "$TRACKS"/*.mp3; do
-  adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE \
-    -d "file:///sdcard/Music/via-test/$(basename "$f")" >/dev/null 2>&1 || true
-done
-sleep 5
 adb logcat -c
 
-echo "== home"
+echo "== home, a first-time player"
 start
 sleep 10
 shot 01-home
-adb shell input swipe 540 1900 540 700 500
+adb shell input swipe 540 1900 540 900 500
 sleep 2
 shot 02-home-scrolled
 
-echo "== First Light, played by autoplay, start to finish"
+echo "== levels"
+tap "Levels" || echo "::warning::no Levels tab"
+sleep 3
+shot 03-levels
+adb shell input swipe 540 1900 540 600 500
+sleep 2
+shot 04-levels-scrolled
+
+echo "== level 01's own screen"
+start --es screen level --ei level 1
+sleep 6
+shot 05-level
+
+echo "== level 01, Normal, played by autoplay, start to finish"
 READY=$(logcount "ready:")
 DONE=$(logcount "finished:")
-start --es play first-light --ez autoplay true
+start --es screen play --ei level 1 --es diff normal --ez autoplay true
 T0=$(date +%s)
-sleep 1
-shot 03-loading fast
-wait_log "ready:" "$READY" 150 || echo "::warning::First Light did not load in 150 s"
-echo "First Light loaded after $(( $(date +%s) - T0 )) s"
-shot 04-ready fast
-adb shell screenrecord --time-limit 40 --bit-rate 8000000 /sdcard/play.mp4 &
+shot 06-preparing fast
+wait_log "ready:" "$READY" 90 || echo "::warning::Level 01 did not load in 90 s"
+T1=$(date +%s)
+echo "Level 01 ready after $(( T1 - T0 )) s"
+# From ready: about 2.4 s of lanes lighting one by one, the count on the
+# beat, then the music; the first note at 3.9 s of the song.
+at() { local w=$(( $1 - ($(date +%s) - T1) )); [ $w -gt 0 ] && sleep $w; }
+at 1;   shot 07-reveal fast
+at 3;   shot 08-count-in fast
+at 12;  shot 09-opening fast
+at 28;  shot 10-build fast
+adb shell screenrecord --time-limit 30 --bit-rate 8000000 /sdcard/play.mp4 &
 REC=$!
-sleep 7
-shot 05-play-verse fast
-sleep 8
-burst 06-play-burst
-sleep 4
-shot 07-play-build fast
-sleep 8
-shot 08-play-drop fast
+at 40;  shot 11-groove fast
+at 48;  burst 12-groove-burst
 wait $REC 2>/dev/null
-adb pull /sdcard/play.mp4 "$OUT/09-play.mp4" >/dev/null 2>&1 || echo "no recording"
-sleep 8
-shot 10-play-break fast
-# First Light is 82 seconds after a short count-in; the results follow.
-wait_log "finished:" "$DONE" 120 || echo "::warning::First Light did not finish"
-sleep 3
-shot 11-results
+adb pull /sdcard/play.mp4 "$OUT/13-play.mp4" >/dev/null 2>&1 || echo "no recording"
+at 72;  shot 14-groove-late fast
+at 88;  shot 15-breather fast
+at 110; shot 16-drop-b fast
+at 150; shot 17-final-drop fast
+at 168; shot 18-finale fast
+at 175; shot 19-impact fast
+wait_log "finished:" "$DONE" 90 || echo "::warning::Level 01 did not finish"
+sleep 5
+shot 20-results
 adb shell input swipe 540 1900 540 600 500
-sleep 1
-shot 12-results-scrolled
+sleep 2
+shot 21-results-scrolled
 
-for slug in night-drive ember-run; do
-  echo "== $slug"
-  READY=$(logcount "ready:")
-  start --es play "$slug" --ez autoplay true
-  wait_log "ready:" "$READY" 120 || echo "::warning::$slug did not load in 120 s"
-  sleep 16
-  shot "13-$slug" fast
-  sleep 6
-  shot "14-$slug" fast
-done
+echo "== a pause"
+READY=$(logcount "ready:")
+start --es screen play --ei level 1 --es diff hard --ez autoplay true --ef pauseAt 42000
+wait_log "ready:" "$READY" 90 || echo "::warning::Level 01 (Hard) did not load"
+sleep 50
+shot 22-pause
 
-echo "== a song from the phone, played with taps"
+echo "== home after the run"
 start
 sleep 8
-clear_dialogs
-if ! tap "Fireflies"; then
-  adb shell input swipe 540 1900 540 600 500
-  sleep 2
-  tap "Fireflies" || echo "::warning::Fireflies not in the list"
-fi
-READY=$(logcount "ready:")
-sleep 2
-shot 15-library-loading fast
-T0=$(date +%s)
-wait_log "ready:" "$READY" 240 || echo "::warning::Fireflies did not load in 240 s"
-echo "Fireflies loaded after $(( $(date +%s) - T0 )) s"
+shot 23-home-after
+
+echo "== player hub"
+start --es screen hub
 sleep 5
-shot 16-library-play fast
-# Tap the four lanes in turn at the line, roughly on the beat (120 BPM).
+shot 24-hub-challenges
+tap "Achievements" && sleep 2 && shot 25-hub-achievements
+adb shell input swipe 540 1900 540 700 500
+sleep 2
+shot 26-hub-achievements-scrolled
+start --es screen hub
+sleep 5
+tap "Leaderboards" && sleep 2 && shot 27-hub-leaderboards
+
+echo "== settings and the tap test"
+start --es screen settings
+sleep 5
+shot 28-settings
+tap "Measure with a tap test" && sleep 2 && shot 29-tap-test
+
+echo "== level 01, Easy, played with taps"
+READY=$(logcount "ready:")
+start --es screen play --ei level 1 --es diff easy
+wait_log "ready:" "$READY" 90 || echo "::warning::Level 01 (Easy) did not load"
+sleep 6
+# Tap the four lanes in turn at the line, about on the beat (126 BPM).
 for i in $(seq 1 24); do
-  case $((i % 4)) in 0) X=155;; 1) X=412;; 2) X=668;; 3) X=925;; esac
-  adb shell input tap $X 2020 &
-  sleep 0.5
+  case $((i % 4)) in 0) X=175;; 1) X=420;; 2) X=660;; 3) X=905;; esac
+  adb shell input tap $X 2060 &
+  sleep 0.476
 done
 wait
-shot 17-library-taps fast
-# Back pauses a run (Back on the loading screen would leave it, and Back on
-# Home would leave the app: so only Quit, never a second Back).
+shot 30-taps fast
+# Back pauses a run; Quit leaves it (a second Back would too).
 adb shell input keyevent 4
 sleep 2
-shot 18-paused
-tap "Quit" || echo "::warning::no Quit on screen"
+shot 31-paused-by-back
+tap "Quit level" || echo "::warning::no Quit on screen"
 sleep 3
-
-echo "== options and the tap test"
-tap "Settings" && sleep 2 && shot 19-options
-tap "Tap test" && sleep 2 && shot 20-tap-test
-tap "Start" && sleep 3 && shot 21-tap-test-running fast
+shot 32-after-quit
 
 echo "== log"
 adb logcat -d > "$DBG/logcat.txt"

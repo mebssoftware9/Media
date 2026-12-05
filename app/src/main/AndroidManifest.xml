@@ -1,14 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Every song on the phone is a level: reading them needs this. The
-         game also plays without it, on Via's own songs. -->
-    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
-    <!-- API 24-32: the pre-Tiramisu way to read music. -->
-    <uses-permission
-        android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="32" />
-
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"

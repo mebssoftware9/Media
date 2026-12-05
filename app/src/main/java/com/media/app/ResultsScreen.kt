@@ -1,11 +1,12 @@
 package com.media.app
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,221 +20,189 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import kotlin.math.abs
-import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // ============================================================================
-//  RESULTS - how it went, what it earned, and one tap to go again
+//  RESULTS - what the run was worth
 //
-//  The grade lands first, then the numbers. Early and late are counted, and
-//  when the hits lean one way the screen offers to fix the timing there and
-//  then. "Play again" is the big button: the next try is the point.
+//  Stars first (they arrive one by one), the score counting up, a new
+//  record if it is one, then the run in numbers: accuracy, max combo, each
+//  judgement. Then what it earned: experience, the day's challenges,
+//  achievements, levels unlocked. Replay, the next level, or the campaign.
 // ============================================================================
 
 @Composable
-fun ResultsScreen(
-    outcome: Outcome,
-    onAgain: () -> Unit,
-    onHarder: (Difficulty) -> Unit,
-    onSongs: () -> Unit
-) {
-    val context = LocalContext.current
-    val progress = remember { Progress.get(context) }
+fun ResultsScreen(outcome: Outcome, onReplay: () -> Unit, onNext: (CampaignLevel) -> Unit, onLevels: () -> Unit) {
     val run = outcome.run
-    val acc = run.finalAccuracy
-    val grade = Grade.of(acc)
     val reward = outcome.reward
-    val landed = remember { Animatable(1.6f) }
-    LaunchedEffect(Unit) { landed.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
-    BackHandler { onSongs() }
-    val glow = Color(outcome.look.palette.main)
+    val s = reward.summary
+    val stars = s.stars
+    val lit = remember { List(3) { Animatable(0f) } }
+    val score = remember { Animatable(0f) }
+    val rest = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        launch { score.animateTo(1f, tween(1400, easing = FastOutSlowInEasing)) }
+        delay(350)
+        for (i in 0 until stars) {
+            launch { lit[i].animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)) }
+            delay(280)
+        }
+        rest.animateTo(1f, tween(500))
+    }
+    val next = Campaign.next(outcome.level.campaign.number)
+    val nextPlayable = next != null && Campaign.playable(next, Progress.get(androidx.compose.ui.platform.LocalContext.current))
 
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(glow.copy(alpha = 0.28f), Ink.Ground, Ink.Ground))
-        )
-    ) {
+    Box(Modifier.fillMaxSize().background(Ink.Ground)) {
+        LevelArt(outcome.level.campaign.world, Modifier.fillMaxWidth().height(420.dp), animated = true, horizon = 0.62f)
+        Box(Modifier.fillMaxWidth().height(420.dp).background(Brush.verticalGradient(0f to Color(0xCC03050C), 0.5f to Color(0x8803050C), 1f to Ink.Ground)))
         Column(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            GradeBlock(outcome, landed.value)
-            Spacer(Modifier.height(16.dp))
-            ScoreBlock(outcome, reward)
             Spacer(Modifier.height(18.dp))
-            Stats(run)
-            TimingHint(run, progress)
+            Label("Level ${outcome.level.campaign.code} · ${outcome.diff.label}", color = Ink.ElectricBright, style = Type.LabelBig)
+            Spacer(Modifier.height(6.dp))
+            Text(outcome.level.campaign.title.uppercase(), style = Type.Hero.copy(letterSpacing = 0.04.em))
+            Spacer(Modifier.height(4.dp))
+            Label(
+                when {
+                    run.allPerfect -> "All perfect"
+                    run.fullCombo -> "Full combo"
+                    stars == 0 -> "Track complete · 70% for a star"
+                    else -> "Track complete"
+                },
+                color = if (run.fullCombo) Ink.Gold else Ink.Dim
+            )
             Spacer(Modifier.height(18.dp))
-            RewardBlock(reward)
-            Spacer(Modifier.height(24.dp))
-            Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton("Play again", primary = true, onClick = onAgain, modifier = Modifier.fillMaxWidth())
-                val next = Difficulty.entries.getOrNull(outcome.diff.ordinal + 1)
-                if (!run.failed && next != null && acc >= 0.9f) {
-                    PillButton("Try it on ${next.label}", onClick = { onHarder(next) }, modifier = Modifier.fillMaxWidth())
+            Stars(stars, 64.dp, gap = 14.dp, lit = FloatArray(3) { lit[it].value })
+            Spacer(Modifier.height(18.dp))
+            Text(scoreText((s.score * score.value).toLong()), style = Type.Display.copy(fontSize = 48.sp, letterSpacing = (-0.01).em))
+            Spacer(Modifier.height(6.dp))
+            if (reward.newRecord) {
+                Box(
+                    Modifier.scale(0.9f + 0.1f * rest.value).clip(RoundedCornerShape(12.dp))
+                        .background(Brush.horizontalGradient(listOf(Ink.GoldDeep, Ink.Gold)))
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                ) { Text(if (reward.previous == null) "FIRST CLEAR" else "NEW RECORD", style = Type.Label.copy(color = Color(0xFF2A1A00), fontSize = 12.sp)) }
+            } else if (reward.previous != null) {
+                Label("Best ${scoreText(reward.previous.score)}", color = Ink.Faint)
+            }
+            Spacer(Modifier.height(20.dp))
+
+            Panel(Modifier.fillMaxWidth(), padding = 16.dp) {
+                Column {
+                    Row {
+                        Big("Accuracy", "%.2f%%".format(s.accuracy * 100f), Modifier.weight(1f))
+                        Big("Max combo", "${s.maxCombo}", Modifier.weight(1f))
+                        Big("Notes", "${run.total}", Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    for (j in Judgement.entries) {
+                        val n = run.counts[j.ordinal]
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+                            Text(j.label.uppercase(), style = Type.Label.copy(color = Ink.judgement(j)), modifier = Modifier.width(72.dp))
+                            Meter(if (run.total == 0) 0f else n.toFloat() / run.total * rest.value, Modifier.weight(1f), colors = listOf(Ink.judgement(j).copy(alpha = 0.7f), Ink.judgement(j)), height = 6.dp)
+                            Text("$n", style = Type.Strong.copy(fontWeight = FontWeight(800)), modifier = Modifier.width(48.dp).padding(start = 10.dp))
+                        }
+                    }
+                    if (run.early + run.late > 0) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("Early ${run.early}  ·  Late ${run.late}", style = Type.Small.copy(color = Ink.Faint))
+                    }
                 }
-                PillButton("Songs", onClick = onSongs, modifier = Modifier.fillMaxWidth())
             }
-        }
-    }
-}
-
-@Composable
-private fun GradeBlock(outcome: Outcome, landed: Float) {
-    val run = outcome.run
-    val grade = Grade.of(run.finalAccuracy)
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Image(
-                outcome.look.image, null, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(52.dp).clip(RoundedCornerShape(12.dp))
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(outcome.song.title, style = Type.Strong, maxLines = 1)
-                Text(outcome.diff.label + " · ★" + outcome.chart.level, style = Type.Small.copy(color = Ink.Dim))
+            Spacer(Modifier.height(12.dp))
+            Rewards(reward, rest.value)
+            Spacer(Modifier.height(18.dp))
+            if (next != null) {
+                if (nextPlayable) {
+                    GlowButton("Next level", Modifier.fillMaxWidth(), icon = Icons.Rounded.SkipNext) { onNext(next) }
+                } else {
+                    GlowButton("Replay", Modifier.fillMaxWidth(), icon = Icons.Rounded.Replay, onClick = onReplay)
+                }
             }
-        }
-        Spacer(Modifier.height(20.dp))
-        if (run.failed) {
-            Text("The light went out", style = Type.Title, textAlign = TextAlign.Center)
-            Text("${(run.judged * 100f / run.total).roundToInt()}% of the song played", style = Type.Small.copy(color = Ink.Dim))
-        } else {
-            Text(
-                grade.label, style = Type.Hero.copy(fontSize = 96.sp, color = gradeColor(grade)),
-                modifier = Modifier.scale(landed)
-            )
-            val tag = when {
-                run.allPerfect -> "ALL PERFECT"
-                run.fullCombo -> "FULL COMBO"
-                else -> null
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (nextPlayable) GhostButton("Replay", Modifier.weight(1f), icon = Icons.Rounded.Replay, onClick = onReplay)
+                GhostButton("Levels", Modifier.weight(1f), icon = Icons.Rounded.Map, onClick = onLevels)
             }
-            if (tag != null) Text(tag, style = Type.Micro.copy(color = Ink.Gold))
+            Spacer(Modifier.height(20.dp))
         }
     }
 }
 
 @Composable
-private fun ScoreBlock(outcome: Outcome, reward: Reward) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("%,d".format(outcome.run.score), style = Type.Title)
-        val prev = reward.previous
-        when {
-            reward.newBest && prev != null -> Text(
-                "New best · +${"%,d".format(outcome.run.score - prev.score)}", style = Type.Small.copy(color = Ink.Good)
-            )
-            reward.newBest -> Text("First clear", style = Type.Small.copy(color = Ink.Good))
-            prev != null -> Text(
-                "Best ${"%,d".format(prev.score)} · ${"%,d".format(prev.score - outcome.run.score)} to go",
-                style = Type.Small.copy(color = Ink.Dim)
-            )
+private fun Big(label: String, value: String, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = Type.Number)
+        Spacer(Modifier.height(2.dp))
+        Label(label, color = Ink.Faint)
+    }
+}
+
+@Composable
+private fun Rewards(r: Reward, k: Float) {
+    Panel(Modifier.fillMaxWidth(), accent = Ink.Gold, padding = 16.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("Rewards", color = Ink.Text, style = Type.LabelBig)
+                Spacer(Modifier.weight(1f))
+                Text("+${(r.xp * k).toInt()} XP", style = Type.Strong.copy(color = Ink.Gold, fontWeight = FontWeight(900)))
+            }
+            val (into, need) = Leveling.within(Progress.get(androidx.compose.ui.platform.LocalContext.current).profile.xp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LevelRing(r.levelAfter, into.toFloat() / need, 36.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (r.levelAfter > r.levelBefore) "Level up! Player level ${r.levelAfter}" else "Player level ${r.levelAfter}", style = Type.Strong.copy(color = if (r.levelAfter > r.levelBefore) Ink.Gold else Ink.Text))
+                    Spacer(Modifier.height(4.dp))
+                    Meter(into.toFloat() / need, Modifier.fillMaxWidth(), height = 5.dp)
+                }
+            }
+            if (r.streakGrew) RewardLine(Icons.Rounded.TaskAlt, "Streak: ${r.streak} day${if (r.streak == 1) "" else "s"}", Ink.Amber)
+            for (c in r.challengesDone) RewardLine(Icons.Rounded.TaskAlt, "Challenge complete · ${c.title}", Ink.Good, "+${c.xp} XP")
+            for (a in r.achievements) RewardLine(Icons.Rounded.EmojiEvents, "Achievement · ${a.title}", Ink.Gold)
+            for (l in r.unlocked) RewardLine(Icons.Rounded.LockOpen, "Unlocked · Level ${l.code} ${l.title}", Ink.Violet, if (l.asset == null) "Coming soon" else null)
         }
     }
 }
 
 @Composable
-private fun Stats(run: Run) {
-    Column(
-        Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Ink.Card).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Row {
-            Stat("Accuracy", "%.1f%%".format(run.finalAccuracy * 100f), Modifier.weight(1f))
-            Stat("Max combo", "${run.maxCombo} / ${run.total}", Modifier.weight(1f))
-            Stat("Surges", run.surges.toString(), Modifier.weight(1f))
+private fun RewardLine(icon: ImageVector, text: String, c: Color, tail: String? = null) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(30.dp).clip(CircleShape).background(c.copy(alpha = 0.16f)).border(1.dp, c.copy(alpha = 0.5f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = c, modifier = Modifier.size(16.dp))
         }
-        Row {
-            Stat("Perfect", run.counts[0].toString(), Modifier.weight(1f), Ink.Accent)
-            Stat("Great", run.counts[1].toString(), Modifier.weight(1f))
-            Stat("Good", run.counts[2].toString(), Modifier.weight(1f), Ink.Dim)
-            Stat("Miss", (run.total - run.counts[0] - run.counts[1] - run.counts[2]).toString(), Modifier.weight(1f), Ink.Bad)
-        }
-        Row {
-            Stat("Early", run.early.toString(), Modifier.weight(1f), Ink.Dim)
-            Stat("Late", run.late.toString(), Modifier.weight(1f), Ink.Dim)
-        }
-    }
-}
-
-@Composable
-private fun Stat(label: String, value: String, modifier: Modifier, color: Color = Ink.Text) {
-    Column(modifier) {
-        Text(label, style = Type.Small.copy(color = Ink.Faint))
-        Text(value, style = Type.Number.copy(color = color))
-    }
-}
-
-/** When the hits lean one way, offer to move the timing by that much. */
-@Composable
-private fun TimingHint(run: Run, progress: Progress) {
-    var applied by remember { mutableStateOf(false) }
-    if (run.hitCount < 30) return
-    val median = run.medianOffsetMs()
-    if (abs(median) < 22f) return
-    val ms = median.roundToInt()
-    Spacer(Modifier.height(12.dp))
-    Column(
-        Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Ink.Fill).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text(
-            if (applied) "Timing moved by ${if (ms > 0) "+" else ""}$ms ms. Notes will line up next run."
-            else "You hit ${abs(ms)} ms ${if (ms > 0) "late" else "early"} on average. Bluetooth headphones often do this.",
-            style = Type.Small.copy(color = Ink.Dim)
-        )
-        if (!applied) {
-            PillButton("Fix my timing", onClick = {
-                val s = progress.settings
-                progress.update(GameSettings((s.offsetMs + ms).coerceIn(-300, 500), s.speed, s.haptics, s.effects, s.difficulty))
-                applied = true
-            }, modifier = Modifier.fillMaxWidth())
-        }
-    }
-}
-
-@Composable
-private fun RewardBlock(reward: Reward) {
-    Column(
-        Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Ink.Card).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("+${reward.xp} XP", style = Type.Section.copy(color = Ink.Accent), modifier = Modifier.weight(1f))
-            if (reward.daily) Text("Today's song · 2×", style = Type.Micro.copy(color = Ink.Gold))
-        }
-        if (reward.levelAfter > reward.levelBefore) {
-            Text("Level up! You are level ${reward.levelAfter}.", style = Type.Strong.copy(color = Ink.Gold))
-        }
-        val streakText = when {
-            reward.usedFreeze -> "A freeze kept your streak: ${reward.streak} days."
-            reward.streakGrew && reward.streak == 1 -> "Streak started. Come back tomorrow for day 2."
-            reward.streakGrew -> "${reward.streak}-day streak!"
-            else -> "${reward.streak}-day streak, kept for today."
-        }
-        Text(streakText, style = Type.Small.copy(color = Ink.Flame))
-        if (reward.earnedFreeze) Text("A week in a row: you earned a streak freeze.", style = Type.Small.copy(color = Ink.Dim))
+        Spacer(Modifier.width(10.dp))
+        Text(text, style = Type.Strong.copy(fontSize = 14.sp), modifier = Modifier.weight(1f))
+        if (tail != null) Text(tail, style = Type.Label.copy(color = Ink.Faint))
     }
 }

@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,8 +26,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -45,15 +48,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -61,111 +70,128 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 // ============================================================================
-//  OPTIONS - timing, speed, feel
-//
-//  Timing is the one that matters: Bluetooth headphones play everything a
-//  little late, and a game that does not know it judges every press as
-//  late. The tap test measures it by ear alone - nothing on the screen moves
-//  with the beat, so the eyes cannot help - and the first taps, and any far
-//  from the rest, are left out.
+//  SETTINGS - how the game plays on this phone: note speed, audio timing
+//  (with a tap test to measure it), feel, and the effects for accessibility
+//  and older devices
 // ============================================================================
 
 @Composable
-fun OptionsScreen(onBack: () -> Unit, onCalibrate: () -> Unit) {
+fun SettingsScreen(onCalibrate: () -> Unit, onTab: (Tab) -> Unit) {
     val context = LocalContext.current
     val progress = remember { Progress.get(context) }
     val s = progress.settings
-    BackHandler { onBack() }
-    fun set(n: GameSettings) = progress.update(n)
-
-    Column(Modifier.fillMaxSize().background(Ink.Ground).statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())) {
-        Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Ink.Text) }
-            Text("Options", style = Type.Title)
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Ink.Midnight, Ink.Ground)))) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
+                Label("Player hub", color = Ink.ElectricBright, style = Type.LabelBig)
+                Spacer(Modifier.height(4.dp))
+                Text("Settings", style = Type.Hero)
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Group("Gameplay") {
+                    Setting("Note speed", "How fast notes fall. 5 is each difficulty's own.") {
+                        Stepper("${s.speed}", { progress.update(s.copy(speed = (s.speed - 1).coerceAtLeast(1))) }, { progress.update(s.copy(speed = (s.speed + 1).coerceAtMost(10))) })
+                    }
+                    Divider()
+                    Setting("Starting difficulty", "What a level opens on.") {}
+                    DifficultyPicker(s.difficulty, { progress.update(s.copy(difficulty = it)) }, Modifier.fillMaxWidth().padding(top = 8.dp))
+                }
+                Group("Audio timing") {
+                    Setting("Offset", "Positive when the music reaches you late, as with Bluetooth.") {
+                        Stepper("${if (s.offsetMs > 0) "+" else ""}${s.offsetMs} ms", { progress.update(s.copy(offsetMs = (s.offsetMs - 5).coerceAtLeast(-300))) }, { progress.update(s.copy(offsetMs = (s.offsetMs + 5).coerceAtMost(500))) })
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    GhostButton("Measure with a tap test", Modifier.fillMaxWidth(), icon = Icons.Rounded.Headphones, onClick = onCalibrate)
+                }
+                Group("Feel and effects") {
+                    Toggle("Vibration on hits", s.haptics) { progress.update(s.copy(haptics = it)) }
+                    Divider()
+                    Toggle("Full effects", s.effects, "Sparks, haze and the arena's detail. Off for older phones.") { progress.update(s.copy(effects = it)) }
+                    Divider()
+                    Toggle("Reduced flashing", s.reducedFlash, "Softer bursts and beams.") { progress.update(s.copy(reducedFlash = it)) }
+                }
+                Group("About") {
+                    Text("Via ${BuildConfig.VERSION_NAME}", style = Type.Strong)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Level 01 \"Deep Impact\": Hypnotic Dark Beat by secretsafe_cc.", style = Type.Small.copy(color = Ink.Dim))
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+            NavBar(Tab.SETTINGS, onTab)
         }
-        Group("Timing") {
-            Text(
-                "If notes feel early or late, set this. With Bluetooth headphones it is usually +100 to +250 ms.",
-                style = Type.Small.copy(color = Ink.Dim)
-            )
-            Stepper(
-                value = (if (s.offsetMs > 0) "+" else "") + "${s.offsetMs} ms",
-                onMinus = { set(GameSettings((s.offsetMs - 5).coerceIn(-300, 500), s.speed, s.haptics, s.effects, s.difficulty)) },
-                onPlus = { set(GameSettings((s.offsetMs + 5).coerceIn(-300, 500), s.speed, s.haptics, s.effects, s.difficulty)) }
-            )
-            PillButton("Tap test", primary = true, onClick = onCalibrate, modifier = Modifier.fillMaxWidth())
-        }
-        Group("Note speed") {
-            Text("How fast notes fall. Faster spreads them out; slower gives more time to read.", style = Type.Small.copy(color = Ink.Dim))
-            Stepper(
-                value = s.speed.toString(),
-                onMinus = { set(GameSettings(s.offsetMs, (s.speed - 1).coerceIn(1, 10), s.haptics, s.effects, s.difficulty)) },
-                onPlus = { set(GameSettings(s.offsetMs, (s.speed + 1).coerceIn(1, 10), s.haptics, s.effects, s.difficulty)) }
-            )
-        }
-        Group("Feel") {
-            Toggle("Vibrate on hits", s.haptics) { set(GameSettings(s.offsetMs, s.speed, it, s.effects, s.difficulty)) }
-            Toggle("Full effects", s.effects) { set(GameSettings(s.offsetMs, s.speed, s.haptics, it, s.difficulty)) }
-        }
-        Text(
-            "Via ${BuildConfig.VERSION_NAME}. Everything stays on this phone.",
-            style = Type.Small.copy(color = Ink.Faint), modifier = Modifier.padding(20.dp)
-        )
     }
 }
 
 @Composable
 private fun Group(title: String, content: @Composable () -> Unit) {
-    Column(
-        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp)).background(Ink.Card).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(title, style = Type.Section)
-        content()
+    Column {
+        Label(title, color = Ink.Dim, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+        Panel(Modifier.fillMaxWidth(), padding = 16.dp) { Column { content() } }
+    }
+}
+
+@Composable
+private fun Divider() {
+    Box(Modifier.fillMaxWidth().padding(vertical = 12.dp).height(1.dp).background(Ink.Line))
+}
+
+@Composable
+private fun Setting(title: String, sub: String, control: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = Type.Strong.copy(fontWeight = FontWeight(700)))
+            Text(sub, style = Type.Small.copy(color = Ink.Dim))
+        }
+        Spacer(Modifier.width(12.dp))
+        control()
     }
 }
 
 @Composable
 private fun Stepper(value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        RoundKey("−", onMinus)
-        Text(value, style = Type.Number, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-        RoundKey("+", onPlus)
+        StepKey(Icons.Rounded.Remove, "Less", onMinus)
+        Text(value, style = Type.Strong.copy(fontWeight = FontWeight(800)), textAlign = TextAlign.Center, modifier = Modifier.width(70.dp))
+        StepKey(Icons.Rounded.Add, "More", onPlus)
     }
 }
 
 @Composable
-private fun RoundKey(label: String, onClick: () -> Unit) {
+private fun StepKey(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(48.dp).clip(CircleShape).background(Ink.FillStrong).clickable(onClick = onClick),
+        Modifier.size(36.dp).clip(CircleShape).background(Ink.FillStrong).border(1.dp, Ink.Line, CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center
-    ) { Text(label, style = Type.Title) }
+    ) { Icon(icon, contentDescription = label, tint = Ink.Text, modifier = Modifier.size(18.dp)) }
 }
 
 @Composable
-private fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+private fun Toggle(label: String, on: Boolean, sub: String? = null, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().clickable { onChange(!on) }, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = Type.Body, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = Type.Strong.copy(fontWeight = FontWeight(700)))
+            if (sub != null) Text(sub, style = Type.Small.copy(color = Ink.Dim))
+        }
         Switch(
             checked = on, onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = Ink.Accent, checkedThumbColor = Ink.OnAccent)
+            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Ink.Electric, uncheckedThumbColor = Ink.Dim, uncheckedTrackColor = Ink.Raised, uncheckedBorderColor = Ink.Line)
         )
     }
 }
 
-// ------------------------------------------------------------ tap test --
+// ---------------------------------------------------------------------------
+//  The tap test: a steady beat; the player taps on it; the median offset of
+//  the steady taps is how late the sound reaches them.
+// ---------------------------------------------------------------------------
 
-private const val CLICK_BPM = 100
+private const val CLICK_BPM = 100.0
 private const val CLICKS = 36
 private const val FIRST_CLICK_MS = 1000.0
 private const val WARMUP = 4
 
-/** A metronome: a soft thump and a click on every beat. */
 private suspend fun clickTrack(dir: File): Uri = withContext(Dispatchers.Default) {
-    val f = File(dir, "tap-test-v1.wav")
+    val f = File(dir, "tap-test-v2.wav")
     if (!f.exists()) {
-        val rate = Synth.RATE
+        val rate = 44100
         val beat = 60.0 / CLICK_BPM
         val pcm = FloatArray(((FIRST_CLICK_MS / 1000.0 + CLICKS * beat + 1.0) * rate).toInt())
         for (k in 0 until CLICKS) {
@@ -180,7 +206,12 @@ private suspend fun clickTrack(dir: File): Uri = withContext(Dispatchers.Default
                 pcm[i] += (0.5 * click + 0.45 * thump).toFloat()
             }
         }
-        Synth.writeWav(pcm, f)
+        val b = ByteBuffer.allocate(44 + pcm.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+        b.put("RIFF".toByteArray()).putInt(36 + pcm.size * 2).put("WAVE".toByteArray())
+        b.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(rate).putInt(rate * 2).putShort(2).putShort(16)
+        b.put("data".toByteArray()).putInt(pcm.size * 2)
+        for (v in pcm) b.putShort((v.coerceIn(-1f, 1f) * 32767f).toInt().toShort())
+        f.writeBytes(b.array())
     }
     Uri.fromFile(f)
 }
@@ -229,17 +260,18 @@ fun CalibrateScreen(onBack: () -> Unit) {
     }
 
     Column(
-        Modifier.fillMaxSize().background(Ink.Ground).statusBarsPadding().navigationBarsPadding(),
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Ink.Midnight, Ink.Ground))).statusBarsPadding().navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Ink.Text) }
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = onBack)
+            Spacer(Modifier.width(12.dp))
             Text("Tap test", style = Type.Title)
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         Text(
             when (phase) {
-                0 -> "Put on the headphones you play with. You will hear a steady beat: tap anywhere on each one. Listen rather than watch - closing your eyes helps."
+                0 -> "Put on the headphones you play with. You will hear a steady beat: tap anywhere on each one. Listen rather than watch."
                 1 -> "Tap on every beat."
                 else -> result?.let { "Your timing: ${if (it > 0) "+" else ""}$it ms" } ?: "Not enough steady taps to tell. Try again, tapping on every beat."
             },
@@ -264,26 +296,26 @@ fun CalibrateScreen(onBack: () -> Unit) {
         ) {
             if (phase == 1) {
                 Box(
-                    Modifier.size(200.dp).scale(bounce.value).clip(CircleShape).background(Ink.Fill),
+                    Modifier.size(200.dp).scale(bounce.value).clip(CircleShape)
+                        .background(Brush.radialGradient(listOf(Ink.Electric.copy(alpha = 0.4f), Ink.Violet.copy(alpha = 0.1f))))
+                        .border(2.dp, Ink.Electric, CircleShape),
                     contentAlignment = Alignment.Center
-                ) { Text("${taps.size}", style = Type.Hero.copy(color = Ink.Dim)) }
+                ) { Text("${taps.size}", style = Type.Hero) }
             }
         }
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (phase) {
-                0 -> PillButton("Start", primary = true, onClick = { taps.clear(); phase = 1 }, modifier = Modifier.fillMaxWidth())
-                1 -> PillButton("Stop", onClick = { finish() }, modifier = Modifier.fillMaxWidth())
+                0 -> GlowButton("Start", Modifier.fillMaxWidth()) { taps.clear(); phase = 1 }
+                1 -> GhostButton("Stop", Modifier.fillMaxWidth()) { finish() }
                 else -> {
                     val r = result
-                    if (r != null) PillButton("Use ${if (r > 0) "+" else ""}$r ms", primary = true, onClick = {
-                        val s = progress.settings
-                        progress.update(GameSettings(r.coerceIn(-300, 500), s.speed, s.haptics, s.effects, s.difficulty))
+                    if (r != null) GlowButton("Use ${if (r > 0) "+" else ""}$r ms", Modifier.fillMaxWidth()) {
+                        progress.update(progress.settings.copy(offsetMs = r.coerceIn(-300, 500)))
                         onBack()
-                    }, modifier = Modifier.fillMaxWidth())
-                    PillButton("Try again", primary = r == null, onClick = { taps.clear(); phase = 1 }, modifier = Modifier.fillMaxWidth())
+                    }
+                    GhostButton("Try again", Modifier.fillMaxWidth()) { taps.clear(); phase = 1 }
                 }
             }
         }
-        Spacer(Modifier.width(1.dp))
     }
 }

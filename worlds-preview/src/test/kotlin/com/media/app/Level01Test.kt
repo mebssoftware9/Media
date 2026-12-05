@@ -1,0 +1,175 @@
+package com.media.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.security.MessageDigest
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Level 01 "Deep Impact" as it ships: the files the manifest promises, and
+ * charts a person can play with two thumbs, in time with the track, paced
+ * as the blueprint asks, played perfectly and badly.
+ */
+class Level01Test {
+    private val dir = File(System.getProperty("level.dir") ?: "../app/src/main/assets/levels/level-01")
+    private val level = LevelManifest.parse(File(dir, "level.json").readText())
+    private val charts = level.charts.mapValues { (_, f) -> ChartFile.parse(File(dir, f.path).readText(), level) }
+
+    private fun sha(f: File) = MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+
+    @Test
+    fun manifestMatchesItsFiles() {
+        assertEquals("level_01", level.songId)
+        assertEquals(1, level.number)
+        assertEquals("Deep Impact", level.title)
+        assertEquals("deep-impact", level.worldId)
+        assertEquals(World.DEEP_IMPACT.id, level.worldId)
+        assertEquals(Difficulty.entries.toSet(), level.charts.keys)
+        for (f in listOf(level.audio, level.bands) + level.charts.values) {
+            val file = File(dir, f.path)
+            assertTrue("${f.path} exists", file.exists())
+            assertEquals("${f.path} size", f.sizeBytes, file.length())
+            assertEquals("${f.path} sha256", f.sha256, sha(file))
+        }
+        assertTrue("tempo", level.bpm in 125f..127f)
+        assertTrue("beats", level.beatsMs.size > 300)
+        assertTrue("sections in order", level.sections.zipWithNext().all { (a, b) -> a.endMs == b.startMs })
+        assertEquals("opening", level.sections.first().role)
+        assertEquals("finale", level.sections.last().role)
+        val bands = Bands.parse(File(dir, level.bands.path).readBytes())
+        assertEquals(50, bands.hz)
+        assertTrue("bands cover the song", abs(bands.frames - level.durationMs / 20f) < 100f)
+        assertTrue("bands move", (0 until 200).map { bands.low(30000f + it * 100f) }.let { it.max() - it.min() > 0.3f })
+    }
+
+    @Test
+    fun chartsArePlayable() {
+        for ((d, c) in charts) {
+            val notes = c.notes
+            println("${d.label}: ${notes.size} notes, ${notes.count { it.hold }} holds, ${notes.groupBy { it.timeMs }.count { it.value.size == 2 }} doubles, level ${c.level}")
+            assertTrue("${d.label} sorted", notes.zipWithNext().all { (a, b) -> a.timeMs <= b.timeMs })
+            assertTrue(notes.all { it.lane in 0..3 && it.endMs >= it.timeMs && it.timeMs > 0f && it.endMs < level.durationMs })
+            // No jacks: a lane is never asked again within 120 ms of letting go.
+            val free = FloatArray(4) { -1e9f }
+            for (n in notes) {
+                assertTrue("${d.label} jack on lane ${n.lane} at ${n.timeMs}", n.timeMs - free[n.lane] >= 120f)
+                free[n.lane] = n.endMs
+            }
+            // Together means at once and one per thumb; apart means 100 ms or more.
+            val byTime = notes.groupBy { it.timeMs }
+            for ((t, g) in byTime) {
+                assertTrue("${d.label} at most two at $t", g.size <= 2)
+                if (g.size == 2) assertTrue("${d.label} double at $t is one per thumb", (g[0].lane < 2) != (g[1].lane < 2))
+            }
+            val times = byTime.keys.sorted()
+            assertTrue("${d.label} no flams", times.zipWithNext().all { (a, b) -> b - a >= 100f })
+            // A thumb holding a note plays nothing else until it lets go.
+            for (h in notes.filter { it.hold }) {
+                val thumb = h.lane / 2
+                val clash = notes.firstOrNull { it !== h && it.lane / 2 == thumb && it.timeMs > h.timeMs && it.timeMs < h.endMs }
+                assertTrue("${d.label} thumb busy holding lane ${h.lane} at ${h.timeMs}: ${clash?.timeMs}", clash == null)
+            }
+            // Never more than the difficulty allows in any two seconds.
+            for ((i, n) in notes.withIndex()) {
+                val k = notes.subList(i, notes.size).takeWhile { it.timeMs < n.timeMs + 2000f }.size
+                assertTrue("${d.label} too dense at ${n.timeMs}: $k", k <= (d.maxPerSecond * 2f).roundToInt() + 1)
+            }
+        }
+        val counts = Difficulty.entries.map { charts.getValue(it).notes.size }
+        assertTrue("easy < normal < hard: $counts", counts[0] < counts[1] && counts[1] < counts[2])
+    }
+
+    @Test
+    fun chartsAreInTimeWithTheTrack() {
+        // Every note on a sixteenth of the track's own beat, within 30 ms.
+        val beats = level.beatsMs
+        for ((d, c) in charts) {
+            var worst = 0f
+            for (n in c.notes) {
+                var i = beats.indexOfFirst { it > n.timeMs } - 1
+                if (i < 0) i = 0
+                if (i >= beats.size - 1) i = beats.size - 2
+                val span = beats[i + 1] - beats[i]
+                val ph = (n.timeMs - beats[i]) / span
+                val off = abs(ph - (ph * 4).roundToInt() / 4f) * span
+                worst = maxOf(worst, off)
+            }
+            println("${d.label}: worst distance from the sixteenth grid ${"%.1f".format(worst)} ms")
+            assertTrue("${d.label} off the grid by $worst ms", worst <= 30f)
+        }
+    }
+
+    @Test
+    fun pacingFollowsTheBlueprint() {
+        val opening = level.sections.first()
+        for ((d, c) in charts) {
+            val first = c.notes.first().timeMs
+            assertTrue("${d.label}: room before the first note ($first)", first >= 3000f)
+            val early = c.notes.filter { it.timeMs < opening.endMs }
+            // The opening teaches taps: no holds, no doubles.
+            assertTrue("${d.label}: holds in the opening", early.none { it.hold })
+            assertTrue("${d.label}: doubles in the opening", early.groupBy { it.timeMs }.none { it.value.size > 1 })
+            // The first 20-30 seconds are approachable.
+            val firstHalfMinute = c.notes.count { it.timeMs < 30000f } / 30f
+            val whole = c.notes.size / (c.lastMs / 1000f)
+            assertTrue("${d.label}: opening busier than the song ($firstHalfMinute vs $whole)", firstHalfMinute < whole)
+            // It ends on purpose: the last note is a double at the finale.
+            val last = c.notes.filter { it.timeMs == c.notes.last().timeMs }
+            assertEquals("${d.label}: final double", 2, last.size)
+            assertEquals(level.finaleMs, last.first().timeMs, 1f)
+        }
+    }
+
+    /** Plays [c]: [offset] gives a press's timing per note (null = not played). */
+    private fun play(c: Chart, d: Difficulty, offset: (Int, Note) -> Float?): Run {
+        val run = Run(c, d)
+        val notes = c.notes
+        val releaseAt = FloatArray(4) { -1f }
+        var ni = 0
+        var t = -3000f
+        while (t < c.lastMs + 1500f) {
+            for (l in 0 until 4) if (releaseAt[l] >= 0f && t >= releaseAt[l]) { run.release(l, t); releaseAt[l] = -1f }
+            while (ni < notes.size) {
+                val n = notes[ni]
+                val off = offset(ni, n)
+                val at = n.timeMs + (off ?: 0f)
+                if (at > t) break
+                if (off != null) {
+                    run.press(n.lane, at)
+                    releaseAt[n.lane] = if (n.hold) n.endMs else at + 50f
+                }
+                ni++
+            }
+            run.update(t)
+            t += 4f
+        }
+        run.finish()
+        return run
+    }
+
+    @Test
+    fun perfectAndSloppyPlay() {
+        for ((d, c) in charts) {
+            val perfect = play(c, d) { _, _ -> 0f }
+            assertEquals("${d.label} all judged", c.notes.size, perfect.judged)
+            assertEquals("${d.label} all perfect", c.notes.size, perfect.perfect)
+            assertTrue(perfect.fullCombo && perfect.allPerfect)
+            assertEquals(1f, perfect.finalAccuracy, 1e-6f)
+            assertEquals(3, Stars.of(perfect.finalAccuracy))
+            assertEquals(c.notes.size, perfect.maxCombo)
+            assertTrue("${d.label} score ${perfect.score}", perfect.score >= c.notes.size * 1000L)
+
+            // A player a bit loose: every fifth note missed, the rest up to 70 ms out.
+            val rnd = java.util.Random(5)
+            val sloppy = play(c, d) { i, _ -> if (i % 5 == 4) null else (rnd.nextFloat() - 0.5f) * 140f }
+            val acc = sloppy.finalAccuracy
+            println("${d.label}: perfect ${perfect.score}, sloppy ${sloppy.score} at ${"%.1f".format(acc * 100)}% (${sloppy.perfect}/${sloppy.great}/${sloppy.good}/${sloppy.miss}) -> ${Stars.of(acc)} stars")
+            assertTrue(sloppy.miss >= c.notes.size / 5 - 2)
+            assertTrue(acc < 0.85f && acc > 0.4f)
+            assertTrue(sloppy.score < perfect.score / 2)
+        }
+    }
+}

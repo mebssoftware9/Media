@@ -1,21 +1,22 @@
 package com.media.app
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,22 +25,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.runtime.DisposableEffect
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 // ============================================================================
-//  VIA - a rhythm game made of your own music
+//  VIA - a music campaign. Every level is a world and a performance.
 //
-//  One activity, a handful of screens: home, play, results, options and the
-//  tap test. Every song is a level, charted from what Via hears in it.
+//  One activity; the blueprint's flow: HOME, LEVEL_SELECTION, the level's
+//  screen (PREPARING_LEVEL), PLAYING with its count-in and pause, RESULTS,
+//  then replay, the next level or the campaign. The Player Hub and the
+//  settings are a tab away.
 // ============================================================================
 
 class MainActivity : ComponentActivity() {
+    private var launch by mutableStateOf<DebugLaunch?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         var keep = true
@@ -54,19 +52,18 @@ class MainActivity : ComponentActivity() {
             window.isStatusBarContrastEnforced = false
         }
         super.onCreate(savedInstanceState)
-        // Debug builds: "play" (an Original's slug) opens straight into it,
-        // "autoplay" plays it by itself. The emulator workflow's way in.
-        val launch = if (BuildConfig.DEBUG) intent?.getStringExtra("play")?.let { slug ->
-            OriginalSong.entries.firstOrNull { it.slug == slug }?.let { o ->
-                DebugLaunch(Library.originals.first { it.original == o }, intent.getBooleanExtra("autoplay", false))
-            }
-        } else null
+        launch = DebugLaunch.from(intent)
         setContent {
             LightIcons()
             GameTheme {
                 Box(Modifier.fillMaxSize().background(Ink.Ground)) { GameApp(launch) }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        DebugLaunch.from(intent)?.let { launch = it }
     }
 }
 
@@ -81,84 +78,91 @@ private fun LightIcons() {
     }
 }
 
-private class DebugLaunch(val song: Song, val autoplay: Boolean)
+/**
+ * Debug builds only: the emulator workflow's way in. Extras: "screen"
+ * (home, levels, level, hub, settings, calibrate, play), "level" (1),
+ * "diff" (easy, normal, hard), "autoplay", "pauseAt" (song ms).
+ */
+class DebugLaunch(val screen: String, val level: Int, val diff: Difficulty?, val autoplay: Boolean, val pauseAt: Float, val stamp: Long) {
+    companion object {
+        fun from(i: Intent?): DebugLaunch? {
+            if (!BuildConfig.DEBUG || i == null) return null
+            val screen = i.getStringExtra("screen") ?: return null
+            return DebugLaunch(
+                screen, i.getIntExtra("level", 1),
+                i.getStringExtra("diff")?.let { d -> Difficulty.entries.firstOrNull { it.name.equals(d, true) } },
+                i.getBooleanExtra("autoplay", false),
+                i.getFloatExtra("pauseAt", Float.NaN),
+                System.nanoTime()
+            )
+        }
+    }
+}
 
 private sealed interface Screen {
-    data object Home : Screen
-    class Play(val song: Song, val diff: Difficulty, val daily: Boolean, val n: Int, val autoplay: Boolean = false) : Screen
+    class Tabbed(val tab: Tab) : Screen
+    class Level(val level: CampaignLevel) : Screen
+    class Play(val level: CampaignLevel, val diff: Difficulty, val n: Int, val autoplay: Boolean = false, val pauseAt: Float = Float.NaN) : Screen
     class Results(val outcome: Outcome) : Screen
-    data object Options : Screen
-    data object TapTest : Screen
+    data object Calibrate : Screen
 }
 
 @Composable
 private fun GameApp(launch: DebugLaunch?) {
     val context = LocalContext.current
     val progress = remember { Progress.get(context) }
-    var screen by remember {
-        mutableStateOf<Screen>(
-            launch?.let { Screen.Play(it.song, progress.settings.difficulty, false, 0, it.autoplay) } ?: Screen.Home
-        )
-    }
-    var library by remember { mutableStateOf<List<Song>>(emptyList()) }
-    var scanned by remember { mutableStateOf(false) }
-    var allowed by remember { mutableStateOf(Library.granted(context)) }
-    var plays by remember { mutableStateOf(0) }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var plays by remember { mutableIntStateOf(0) }
+    var screen by remember { mutableStateOf<Screen>(Screen.Tabbed(Tab.HOME)) }
+    var handled by remember { mutableStateOf(0L) }
 
-    fun rescan() {
-        allowed = Library.granted(context)
-        scope.launch { library = Library.scan(context); scanned = true }
-    }
-
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { rescan() }
-
-    // The Originals are composed once, in the background, so the first play is instant.
-    LaunchedEffect(Unit) {
-        rescan()
-        withContext(Dispatchers.Default) { Originals.prepareAll(context) }
-    }
-    // Songs added while away, and access granted in system settings, show on return.
-    val owner = LocalLifecycleOwner.current
-    DisposableEffect(owner) {
-        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) rescan() }
-        owner.lifecycle.addObserver(obs)
-        onDispose { owner.lifecycle.removeObserver(obs) }
+    if (launch != null && launch.stamp != handled) {
+        handled = launch.stamp
+        val l = Campaign.level(launch.level)
+        screen = when (launch.screen) {
+            "levels" -> Screen.Tabbed(Tab.LEVELS)
+            "hub" -> Screen.Tabbed(Tab.HUB)
+            "settings" -> Screen.Tabbed(Tab.SETTINGS)
+            "calibrate" -> Screen.Calibrate
+            "level" -> Screen.Level(l)
+            "play" -> { plays++; Screen.Play(l, launch.diff ?: progress.settings.difficulty, plays, launch.autoplay, launch.pauseAt) }
+            else -> Screen.Tabbed(Tab.HOME)
+        }
     }
 
-    fun play(song: Song, diff: Difficulty, daily: Boolean) {
+    fun play(l: CampaignLevel, d: Difficulty) {
         plays++
-        screen = Screen.Play(song, diff, daily, plays)
+        screen = Screen.Play(l, d, plays)
     }
+    fun tab(t: Tab) { screen = Screen.Tabbed(t) }
 
     when (val s = screen) {
-        Screen.Home -> HomeScreen(
-            library = library,
-            libraryScanned = scanned,
-            libraryAllowed = allowed,
-            onAllow = { ask.launch(Library.permission()) },
-            onPlay = { song, daily -> play(song, progress.settings.difficulty, daily) },
-            onSettings = { screen = Screen.Options }
-        )
-        is Screen.Play -> androidx.compose.runtime.key(s.n) {
+        is Screen.Tabbed -> {
+            BackHandler(enabled = s.tab != Tab.HOME) { tab(Tab.HOME) }
+            when (s.tab) {
+                Tab.HOME -> HomeScreen(onPlay = { l, d -> play(l, d) }, onTab = ::tab)
+                Tab.LEVELS -> LevelsScreen(onOpen = { screen = Screen.Level(it) }, onTab = ::tab)
+                Tab.HUB -> HubScreen(onTab = ::tab)
+                Tab.SETTINGS -> SettingsScreen(onCalibrate = { screen = Screen.Calibrate }, onTab = ::tab)
+            }
+        }
+        is Screen.Level -> LevelScreen(s.level, onPlay = { d -> play(s.level, d) }, onBack = { tab(Tab.LEVELS) })
+        is Screen.Play -> key(s.n) {
             PlayScreen(
-                song = s.song, diff = s.diff, daily = s.daily,
+                level = s.level, diff = s.diff,
                 onFinish = { screen = Screen.Results(it) },
-                onQuit = { screen = Screen.Home },
-                autoplay = s.autoplay
+                onQuit = { screen = Screen.Level(s.level) },
+                autoplay = s.autoplay, pauseAtMs = s.pauseAt
             )
         }
-        is Screen.Results -> ResultsScreen(
-            outcome = s.outcome,
-            onAgain = { play(s.outcome.song, s.outcome.diff, false) },
-            onHarder = { d ->
-                val st = progress.settings
-                progress.update(GameSettings(st.offsetMs, st.speed, st.haptics, st.effects, d))
-                play(s.outcome.song, d, false)
-            },
-            onSongs = { screen = Screen.Home }
-        )
-        Screen.Options -> OptionsScreen(onBack = { screen = Screen.Home }, onCalibrate = { screen = Screen.TapTest })
-        Screen.TapTest -> CalibrateScreen(onBack = { screen = Screen.Options })
+        is Screen.Results -> {
+            BackHandler { tab(Tab.LEVELS) }
+            ResultsScreen(
+                outcome = s.outcome,
+                onReplay = { play(s.outcome.level.campaign, s.outcome.diff) },
+                onNext = { screen = Screen.Level(it) },
+                onLevels = { tab(Tab.LEVELS) }
+            )
+        }
+        Screen.Calibrate -> CalibrateScreen(onBack = { tab(Tab.SETTINGS) })
     }
 }
