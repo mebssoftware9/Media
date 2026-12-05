@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -239,7 +240,7 @@ private fun DailyStrip(progress: Progress, onOpen: () -> Unit) {
 @Composable
 fun ChallengeTile(c: Challenge, value: Int, modifier: Modifier = Modifier) {
     val done = value >= c.target
-    Panel(modifier.height(122.dp), accent = if (done) Ink.Gold else Ink.Violet, corner = 16.dp, padding = 12.dp) {
+    Panel(modifier.height(136.dp), accent = if (done) Ink.Gold else Ink.Violet, corner = 16.dp, padding = 12.dp) {
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("+${c.xp} XP", style = Type.Label.copy(color = Ink.Gold))
@@ -249,7 +250,7 @@ fun ChallengeTile(c: Challenge, value: Int, modifier: Modifier = Modifier) {
             Spacer(Modifier.height(6.dp))
             Text(c.title, style = Type.Strong.copy(fontSize = 14.sp, fontWeight = FontWeight(800)), maxLines = 1)
             Spacer(Modifier.height(2.dp))
-            Text(c.text, style = Type.Small.copy(fontSize = 11.sp, color = Ink.Dim, lineHeight = 14.sp), maxLines = 2)
+            Text(c.text, style = Type.Small.copy(fontSize = 11.sp, color = Ink.Dim, lineHeight = 14.sp), maxLines = 3, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.weight(1f))
             Meter(value.toFloat() / c.target, Modifier.fillMaxWidth(), colors = if (done) listOf(Ink.GoldDeep, Ink.Gold) else listOf(Ink.Electric, Ink.Violet), height = 5.dp)
         }

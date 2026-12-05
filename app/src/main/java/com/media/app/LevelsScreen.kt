@@ -207,75 +207,76 @@ fun LevelScreen(level: CampaignLevel, onPlay: (Difficulty) -> Unit, onBack: () -
     DisposableEffect(Unit) { onDispose { preview.release() } }
     androidx.activity.compose.BackHandler { onBack() }
 
-    Box(Modifier.fillMaxSize().background(Ink.Ground)) {
-        LevelArt(level.world, Modifier.fillMaxWidth().height(470.dp), animated = true, horizon = 0.56f)
-        Box(Modifier.fillMaxWidth().height(470.dp).background(Brush.verticalGradient(0f to Color(0x9903050C), 0.25f to Color.Transparent, 0.7f to Color(0x6603050C), 1f to Ink.Ground)))
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    // The arena fills what the level's details leave, its stage low in it,
+    // so the screen has no empty floor on a tall phone or a cramped one.
+    Column(Modifier.fillMaxSize().background(Ink.Ground).navigationBarsPadding()) {
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            LevelArt(level.world, Modifier.fillMaxSize(), animated = true, horizon = 0.80f)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x9903050C), 0.25f to Color.Transparent, 0.78f to Color.Transparent, 1f to Ink.Ground)))
+            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = onBack)
                 Spacer(Modifier.weight(1f))
                 ReadyTag()
             }
-            Spacer(Modifier.weight(1f))
-            Column(Modifier.padding(horizontal = 20.dp)) {
-                Label("Level ${level.code}  ·  ${level.world.look}", color = Ink.ElectricBright, style = Type.LabelBig)
-                Spacer(Modifier.height(6.dp))
-                Text(level.title.uppercase(), style = Type.Display.copy(letterSpacing = 0.02.em))
-                Spacer(Modifier.height(6.dp))
-                if (m != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(m.songTitle, style = Type.Section)
-                        Text("${m.artist}  ·  ${durationText(m.durationMs.toLong())}  ·  ${m.bpm.toInt()} BPM", style = Type.Small.copy(color = Ink.Dim))
-                    }
-                    RoundIcon(if (previewing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (previewing) "Stop preview" else "Preview", size = 48.dp, tint = Ink.ElectricBright) {
-                        if (previewing) { preview.pause(); previewing = false } else {
-                            val l = loaded ?: return@RoundIcon
-                            if (preview.mediaItemCount == 0) {
-                                preview.setMediaItem(MediaItem.Builder().setUri(l.audio).setClippingConfiguration(
-                                    MediaItem.ClippingConfiguration.Builder().setStartPositionMs((m.sections.firstOrNull { it.role == "groove" }?.startMs ?: 30000f).toLong()).build()
-                                ).build())
-                                preview.prepare()
-                            }
-                            preview.play(); previewing = true
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            Panel(Modifier.fillMaxWidth().padding(horizontal = 16.dp), padding = 16.dp) {
-                Column {
-                    DifficultyPicker(diff, { diff = it; progress.update(progress.settings.copy(difficulty = it)) }, Modifier.fillMaxWidth(), stars = { progress.record(level.number, it)?.stars ?: 0 })
-                    Spacer(Modifier.height(14.dp))
-                    val chart = loaded?.charts?.get(diff)
-                    Row {
-                        Fact("Notes", chart?.notes?.size?.toString() ?: "—", Modifier.weight(1f))
-                        Fact("Holds", chart?.notes?.count { it.hold }?.toString() ?: "—", Modifier.weight(1f))
-                        Fact("Doubles", chart?.let { c -> c.notes.groupBy { it.timeMs }.count { it.value.size > 1 }.toString() } ?: "—", Modifier.weight(1f))
-                        Fact("Rating", chart?.level?.let { "$it / 10" } ?: "—", Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    val rec = progress.record(level.number, diff)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Label("Personal best · ${diff.label}", color = Ink.Faint)
-                            Spacer(Modifier.height(2.dp))
-                            Text(rec?.let { scoreText(it.score) } ?: "Not played yet", style = if (rec != null) Type.Number else Type.Strong.copy(color = Ink.Dim))
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Stars(rec?.stars ?: 0, 18.dp)
-                            Spacer(Modifier.height(4.dp))
-                            Text(rec?.let { "%.1f%%".format(it.accuracy * 100) + if (it.fullCombo) "  ·  FC" else "" } ?: "3★ at 95%", style = Type.Small.copy(color = Ink.Dim))
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            GlowButton("Play", Modifier.fillMaxWidth().padding(horizontal = 16.dp), icon = Icons.Rounded.PlayArrow, height = 62.dp, enabled = loaded != null) {
-                preview.pause(); previewing = false
-                onPlay(diff)
-            }
-            Spacer(Modifier.height(14.dp))
         }
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            Label("Level ${level.code}  ·  ${level.world.look}", color = Ink.ElectricBright, style = Type.LabelBig)
+            Spacer(Modifier.height(6.dp))
+            Text(level.title.uppercase(), style = Type.Display.copy(letterSpacing = 0.02.em))
+            Spacer(Modifier.height(6.dp))
+            if (m != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(m.songTitle, style = Type.Section)
+                    Text("${m.artist}  ·  ${durationText(m.durationMs.toLong())}  ·  ${m.bpm.toInt()} BPM", style = Type.Small.copy(color = Ink.Dim))
+                }
+                RoundIcon(if (previewing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (previewing) "Stop preview" else "Preview", size = 48.dp, tint = Ink.ElectricBright) {
+                    if (previewing) { preview.pause(); previewing = false } else {
+                        val l = loaded ?: return@RoundIcon
+                        if (preview.mediaItemCount == 0) {
+                            preview.setMediaItem(MediaItem.Builder().setUri(l.audio).setClippingConfiguration(
+                                MediaItem.ClippingConfiguration.Builder().setStartPositionMs((m.sections.firstOrNull { it.role == "groove" }?.startMs ?: 30000f).toLong()).build()
+                            ).build())
+                            preview.prepare()
+                        }
+                        preview.play(); previewing = true
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Panel(Modifier.fillMaxWidth().padding(horizontal = 16.dp), padding = 16.dp) {
+            Column {
+                DifficultyPicker(diff, { diff = it; progress.update(progress.settings.copy(difficulty = it)) }, Modifier.fillMaxWidth(), stars = { progress.record(level.number, it)?.stars ?: 0 })
+                Spacer(Modifier.height(14.dp))
+                val chart = loaded?.charts?.get(diff)
+                Row {
+                    Fact("Notes", chart?.notes?.size?.toString() ?: "—", Modifier.weight(1f))
+                    Fact("Holds", chart?.notes?.count { it.hold }?.toString() ?: "—", Modifier.weight(1f))
+                    Fact("Doubles", chart?.let { c -> c.notes.groupBy { it.timeMs }.count { it.value.size > 1 }.toString() } ?: "—", Modifier.weight(1f))
+                    Fact("Rating", chart?.level?.let { "$it / 10" } ?: "—", Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(14.dp))
+                val rec = progress.record(level.number, diff)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Label("Personal best · ${diff.label}", color = Ink.Faint)
+                        Spacer(Modifier.height(2.dp))
+                        Text(rec?.let { scoreText(it.score) } ?: "Not played yet", style = if (rec != null) Type.Number else Type.Strong.copy(color = Ink.Dim))
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Stars(rec?.stars ?: 0, 18.dp)
+                        Spacer(Modifier.height(4.dp))
+                        Text(rec?.let { "%.1f%%".format(it.accuracy * 100) + if (it.fullCombo) "  ·  FC" else "" } ?: "3★ at 95%", style = Type.Small.copy(color = Ink.Dim))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        GlowButton("Play", Modifier.fillMaxWidth().padding(horizontal = 16.dp), icon = Icons.Rounded.PlayArrow, height = 62.dp, enabled = loaded != null) {
+            preview.pause(); previewing = false
+            onPlay(diff)
+        }
+        Spacer(Modifier.height(14.dp))
     }
 }
 

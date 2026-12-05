@@ -340,8 +340,9 @@ fun durationText(ms: Long): String {
 fun scoreText(v: Long): String = "%,d".format(v)
 
 /**
- * A level's badge: its world's two lights in a rounded square, the arch of
- * the arena drawn over them, and the level's number. Small sizes (the HUD).
+ * A level's badge: its world's two lights in a rounded square, and the
+ * arena's equalizer arch on its stage with the core inside. Small sizes (the
+ * HUD), where a picture of the arena would be too fine to read.
  */
 @Composable
 fun LevelEmblem(level: CampaignLevel, modifier: Modifier = Modifier, size: Dp = 40.dp) {
@@ -349,36 +350,35 @@ fun LevelEmblem(level: CampaignLevel, modifier: Modifier = Modifier, size: Dp = 
     val a = Color(w.primary)
     val b = Color(w.secondary)
     val shape = RoundedCornerShape(size * 0.28f)
-    Box(
+    Canvas(
         modifier.size(size).clip(shape)
             .background(Brush.linearGradient(listOf(Color(w.deep), a.copy(alpha = 0.55f), b.copy(alpha = 0.75f))))
-            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.5f), a.copy(alpha = 0.3f))), shape),
-        contentAlignment = Alignment.Center
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.5f), a.copy(alpha = 0.3f))), shape)
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val cx = this.size.width / 2f
-            val cy = this.size.height * 0.80f
-            val r0 = this.size.width * 0.24f
-            val r1 = this.size.width * 0.40f
-            val bars = 11
-            for (i in 0 until bars) {
-                val t = i / (bars - 1f)
-                val ang = PI * (1.0 - t)
-                val c = cos(ang).toFloat()
-                val s = sin(ang).toFloat()
-                val reach = r0 + (r1 - r0) * (0.7f + 0.3f * sin(t * PI).toFloat())
-                drawLine(
-                    Color.White.copy(alpha = 0.32f + 0.3f * sin(t * PI).toFloat()),
-                    Offset(cx + c * r0, cy - s * r0), Offset(cx + c * reach, cy - s * reach),
-                    strokeWidth = this.size.width * 0.045f, cap = StrokeCap.Round
-                )
-            }
-            drawLine(Color.White.copy(alpha = 0.55f), Offset(this.size.width * 0.14f, cy), Offset(this.size.width * 0.86f, cy), strokeWidth = this.size.width * 0.03f)
+        val s = this.size.width
+        val cx = s / 2f
+        val cy = s * 0.70f
+        val r0 = s * 0.17f
+        val r1 = s * 0.37f
+        val bars = 13
+        for (i in 0 until bars) {
+            val t = i / (bars - 1f)
+            val ang = PI * (1.0 - t)
+            val c = cos(ang).toFloat()
+            val sn = sin(ang).toFloat()
+            val k = sin(t * PI).toFloat()
+            val reach = r0 + (r1 - r0) * (0.65f + 0.35f * k)
+            drawLine(
+                Color.White.copy(alpha = 0.45f + 0.45f * k),
+                Offset(cx + c * r0, cy - sn * r0), Offset(cx + c * reach, cy - sn * reach),
+                strokeWidth = s * 0.042f, cap = StrokeCap.Round
+            )
         }
-        Text(
-            level.code,
-            style = Type.Label.copy(color = Color.White, fontSize = (size.value * 0.30f).sp, letterSpacing = 0.02.em, fontWeight = androidx.compose.ui.text.font.FontWeight(900)),
-            modifier = Modifier.padding(bottom = size * 0.16f)
-        )
+        // The core: a small diamond in the arch.
+        val d = s * 0.075f
+        val core = Path().apply { moveTo(cx, cy - s * 0.09f - d); lineTo(cx + d, cy - s * 0.09f); lineTo(cx, cy - s * 0.09f + d); lineTo(cx - d, cy - s * 0.09f); close() }
+        drawPath(core, Color.White)
+        // The stage.
+        drawLine(Color.White.copy(alpha = 0.85f), Offset(s * 0.16f, cy + s * 0.02f), Offset(s * 0.84f, cy + s * 0.02f), strokeWidth = s * 0.035f, cap = StrokeCap.Round)
     }
 }

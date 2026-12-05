@@ -82,7 +82,7 @@ fun ResultsScreen(outcome: Outcome, onReplay: () -> Unit, onNext: (CampaignLevel
     val nextPlayable = next != null && Campaign.playable(next, Progress.get(androidx.compose.ui.platform.LocalContext.current))
 
     Box(Modifier.fillMaxSize().background(Ink.Ground)) {
-        LevelArt(outcome.level.campaign.world, Modifier.fillMaxWidth().height(420.dp), animated = true, horizon = 0.62f)
+        LevelArt(outcome.level.campaign.world, Modifier.fillMaxWidth().height(420.dp), animated = true, horizon = 0.62f, core = false)
         Box(Modifier.fillMaxWidth().height(420.dp).background(Brush.verticalGradient(0f to Color(0xCC03050C), 0.5f to Color(0x8803050C), 1f to Ink.Ground)))
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
