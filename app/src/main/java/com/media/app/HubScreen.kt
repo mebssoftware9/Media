@@ -85,7 +85,7 @@ private fun StatsGrid(progress: Progress) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Stat("Stars", "${Campaign.totalStars(progress)}", Ink.Gold, Modifier.weight(1f))
         Stat("Levels", "${progress.levelsCompleted()}/${Campaign.levels.size}", Ink.ElectricBright, Modifier.weight(1f))
-        Stat("Best combo", "${p.bestCombo}", Ink.Violet, Modifier.weight(1f))
+        Stat("Combo", "${p.bestCombo}", Ink.Violet, Modifier.weight(1f))
         Stat("Perfects", compact(p.perfects), Ink.Cyan, Modifier.weight(1f))
     }
 }

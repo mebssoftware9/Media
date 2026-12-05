@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Replay
@@ -187,7 +188,7 @@ private fun Rewards(r: Reward, k: Float) {
                     Meter(into.toFloat() / need, Modifier.fillMaxWidth(), height = 5.dp)
                 }
             }
-            if (r.streakGrew) RewardLine(Icons.Rounded.TaskAlt, "Streak: ${r.streak} day${if (r.streak == 1) "" else "s"}", Ink.Amber)
+            if (r.streakGrew) RewardLine(Icons.Rounded.LocalFireDepartment, "Streak: ${r.streak} day${if (r.streak == 1) "" else "s"}", Ink.Amber)
             for (c in r.challengesDone) RewardLine(Icons.Rounded.TaskAlt, "Challenge complete · ${c.title}", Ink.Good, "+${c.xp} XP")
             for (a in r.achievements) RewardLine(Icons.Rounded.EmojiEvents, "Achievement · ${a.title}", Ink.Gold)
             for (l in r.unlocked) RewardLine(Icons.Rounded.LockOpen, "Unlocked · Level ${l.code} ${l.title}", Ink.Violet, if (l.asset == null) "Coming soon" else null)

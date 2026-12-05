@@ -450,7 +450,7 @@ class Board(
         // The combo, in the middle of the lanes, behind the notes' brightness.
         if (run.combo >= 5 && impactAt.isNaN()) {
             val m = run.multiplier
-            label(run.combo.toString(), comboStyle, vx, mid, Color.White, 0.22f)
+            label(run.combo.toString(), comboStyle, vx, mid, Color(0xFFC4D6FF), 0.34f)
             label(if (m > 1f) "COMBO  ×%.2f".format(m).replace(".00", "").trimEnd('0') else "COMBO", labelStyle, vx, mid + dp(40f), Ink.ElectricBright, 0.55f)
         }
         // A milestone.

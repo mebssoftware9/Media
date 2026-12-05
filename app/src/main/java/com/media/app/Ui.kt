@@ -45,12 +45,15 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -81,11 +84,14 @@ fun GlowButton(
             .scale(if (pressed) 0.97f else 1f)
             .drawBehind {
                 if (enabled) {
-                    val r = size.height / 2f
-                    drawRoundRect(
-                        Brush.radialGradient(listOf(colors.first().copy(alpha = 0.45f), Color.Transparent), center = Offset(size.width / 2f, size.height), radius = size.width * 0.6f),
-                        topLeft = Offset(-r, 0f), size = Size(size.width + 2 * r, size.height + r)
-                    )
+                    // A soft oval under the button: a circle's glow squashed,
+                    // so it fades to nothing at every edge.
+                    val c = Offset(size.width / 2f, size.height * 0.8f)
+                    val rx = size.width * 0.56f
+                    val ry = size.height * 0.95f
+                    scale(1f, ry / rx, c) {
+                        drawCircle(Brush.radialGradient(listOf(colors.first().copy(alpha = 0.42f), colors.first().copy(alpha = 0.12f), Color.Transparent), center = c, radius = rx), radius = rx, center = c)
+                    }
                 }
             }
             .clip(shape)
@@ -295,9 +301,10 @@ fun StatChip(icon: ImageVector, text: String, tint: Color, modifier: Modifier = 
  * still frame. [locked] darkens it under a lock.
  */
 @Composable
-fun LevelArt(world: World, modifier: Modifier = Modifier, animated: Boolean = false, locked: Boolean = false, horizon: Float = 0.62f, seed: Long = 3L) {
+fun LevelArt(world: World, modifier: Modifier = Modifier, animated: Boolean = false, locked: Boolean = false, horizon: Float = 0.62f, seed: Long = 3L, core: Boolean = true) {
     val density = LocalDensity.current.density
     val arena = remember(world) { Arena(world, density * 0.62f, seed, rich = animated) }
+    arena.core = core
     val attract = remember(world) { AttractSignal().also { s -> repeat(40) { s.step(1f / 30f); arena.step(1f / 30f, s.signal) } } }
     var tick by remember { mutableLongStateOf(0L) }
     if (animated) LaunchedEffect(world) {
@@ -331,3 +338,47 @@ fun durationText(ms: Long): String {
 }
 
 fun scoreText(v: Long): String = "%,d".format(v)
+
+/**
+ * A level's badge: its world's two lights in a rounded square, the arch of
+ * the arena drawn over them, and the level's number. Small sizes (the HUD).
+ */
+@Composable
+fun LevelEmblem(level: CampaignLevel, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+    val w = level.world
+    val a = Color(w.primary)
+    val b = Color(w.secondary)
+    val shape = RoundedCornerShape(size * 0.28f)
+    Box(
+        modifier.size(size).clip(shape)
+            .background(Brush.linearGradient(listOf(Color(w.deep), a.copy(alpha = 0.55f), b.copy(alpha = 0.75f))))
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.5f), a.copy(alpha = 0.3f))), shape),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val cx = this.size.width / 2f
+            val cy = this.size.height * 0.80f
+            val r0 = this.size.width * 0.24f
+            val r1 = this.size.width * 0.40f
+            val bars = 11
+            for (i in 0 until bars) {
+                val t = i / (bars - 1f)
+                val ang = PI * (1.0 - t)
+                val c = cos(ang).toFloat()
+                val s = sin(ang).toFloat()
+                val reach = r0 + (r1 - r0) * (0.7f + 0.3f * sin(t * PI).toFloat())
+                drawLine(
+                    Color.White.copy(alpha = 0.32f + 0.3f * sin(t * PI).toFloat()),
+                    Offset(cx + c * r0, cy - s * r0), Offset(cx + c * reach, cy - s * reach),
+                    strokeWidth = this.size.width * 0.045f, cap = StrokeCap.Round
+                )
+            }
+            drawLine(Color.White.copy(alpha = 0.55f), Offset(this.size.width * 0.14f, cy), Offset(this.size.width * 0.86f, cy), strokeWidth = this.size.width * 0.03f)
+        }
+        Text(
+            level.code,
+            style = Type.Label.copy(color = Color.White, fontSize = (size.value * 0.30f).sp, letterSpacing = 0.02.em, fontWeight = androidx.compose.ui.text.font.FontWeight(900)),
+            modifier = Modifier.padding(bottom = size * 0.16f)
+        )
+    }
+}

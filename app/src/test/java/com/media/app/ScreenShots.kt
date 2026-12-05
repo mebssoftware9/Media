@@ -48,6 +48,8 @@ class ScreenShots {
     }
 
     private fun shot(name: String, advanceMs: Long = 600, content: @Composable () -> Unit) {
+        // The test activity's title bar is not the game's: the game has none.
+        rule.runOnUiThread { rule.activity.actionBar?.hide() }
         rule.setContent { GameTheme { Box(Modifier.fillMaxSize().background(Ink.Ground)) { content() } } }
         rule.mainClock.advanceTimeBy(advanceMs)
         rule.waitForIdle()
@@ -113,13 +115,17 @@ class ScreenShots {
 
     @Test fun levelScreen() { level(); shot("03-level", 1200) { LevelScreen(Campaign.level(1), onPlay = {}, onBack = {}) } }
 
+    // One setContent per test, so the reveal and the count-in are two.
+    @Test fun reveal() {
+        val l = level()
+        val run = Run(l.charts.getValue(Difficulty.NORMAL), Difficulty.NORMAL)
+        shot("04-reveal") { BoardAt(l, Difficulty.NORMAL, run, l.manifest.beatsMs.first() - 4.6f * l.manifest.beatMs) }
+    }
+
     @Test fun countIn() {
         val l = level()
         val run = Run(l.charts.getValue(Difficulty.NORMAL), Difficulty.NORMAL)
-        val beat = l.manifest.beatMs
-        val first = l.manifest.beatsMs.first()
-        shot("04-reveal") { BoardAt(l, Difficulty.NORMAL, run, first - 4 * beat - 0.6f * beat) }
-        shot("05-count-in") { BoardAt(l, Difficulty.NORMAL, run, first - 2 * beat + 40f) }
+        shot("05-count-in") { BoardAt(l, Difficulty.NORMAL, run, l.manifest.beatsMs.first() - 2 * l.manifest.beatMs + 40f) }
     }
 
     @Test fun opening() {

@@ -5,6 +5,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import kotlin.math.min
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -73,22 +80,32 @@ fun HomeScreen(onPlay: (CampaignLevel, Difficulty) -> Unit, onTab: (Tab) -> Unit
     val manifest = remember { Levels.manifest(context, featured) }
     var diff by remember { mutableStateOf(progress.settings.difficulty) }
 
-    Box(Modifier.fillMaxSize().background(Ink.Ground)) {
-        // The featured level's arena, alive.
-        LevelArt(featured.world, Modifier.fillMaxWidth().height(560.dp), animated = true, horizon = 0.50f)
+    BoxWithConstraints(Modifier.fillMaxSize().background(Ink.Ground)) {
+        // The featured level's arena, alive, and the game's name inside its
+        // arch. The arch's size follows Arena.drawArch: radius 0.40 of the
+        // width (at most 0.8 of the horizon's depth), the inner ring 0.56 of it.
+        val horizon = ArtHeight * 0.50f
+        val inner = min(maxWidth.value * 0.40f, horizon.value * 0.80f).dp * 0.56f
+        LevelArt(featured.world, Modifier.fillMaxWidth().height(ArtHeight), animated = true, horizon = 0.50f, core = false)
         Box(
-            Modifier.fillMaxWidth().height(560.dp)
+            Modifier.fillMaxWidth().height(ArtHeight)
                 .background(Brush.verticalGradient(0f to Color(0x8803050C), 0.18f to Color.Transparent, 0.62f to Color.Transparent, 1f to Ink.Ground))
         )
+        Wordmark(inner, Modifier.fillMaxWidth().padding(top = horizon - inner * 0.42f - inner * 0.30f))
+        Label(
+            "Music universe", color = Ink.ElectricBright.copy(alpha = 0.9f), style = Type.LabelBig,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = horizon + 22.dp)
+        )
+        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             PlayerBar(progress, onSettings = { onTab(Tab.SETTINGS) })
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(Modifier.height(10.dp))
-                Wordmark()
-                Spacer(Modifier.height(150.dp))
+                // The card starts under the stage and its name, wherever the
+                // status bar ends.
+                Spacer(Modifier.height((horizon + 56.dp - statusTop - PlayerBarHeight).coerceAtLeast(12.dp)))
                 FeaturedCard(featured, manifest, progress, diff, onDiff = { diff = it; progress.update(progress.settings.copy(difficulty = it)) }, onPlay = { onPlay(featured, diff) })
                 Spacer(Modifier.height(18.dp))
                 DailyStrip(progress, onOpen = { onTab(Tab.HUB) })
@@ -99,17 +116,23 @@ fun HomeScreen(onPlay: (CampaignLevel, Difficulty) -> Unit, onTab: (Tab) -> Unit
     }
 }
 
+private val ArtHeight = 560.dp
+private val PlayerBarHeight = 66.dp
+
+/** VIA, sized to sit inside an arch whose inner ring is [inner] across the middle. */
 @Composable
-private fun Wordmark() {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Wordmark(inner: Dp, modifier: Modifier = Modifier) {
+    val size = with(LocalDensity.current) { (inner * 0.50f).toSp() }
+    Box(modifier.height(inner * 0.60f), contentAlignment = Alignment.Center) {
         Text(
             "VIA",
             style = Type.Display.copy(
-                fontSize = 54.sp, letterSpacing = 0.28.em,
-                brush = Brush.verticalGradient(listOf(Color.White, Ink.ElectricBright, Ink.Violet))
-            )
+                fontSize = size, lineHeight = size, letterSpacing = 0.22.em,
+                brush = Brush.verticalGradient(listOf(Color.White, Color(0xFFCFE0FF), Ink.ElectricBright))
+            ),
+            // The letter spacing trails the last letter; this centres the word.
+            modifier = Modifier.padding(start = inner * 0.10f)
         )
-        Label("Music universe", color = Ink.ElectricBright.copy(alpha = 0.85f), style = Type.LabelBig)
     }
 }
 
@@ -117,7 +140,7 @@ private fun Wordmark() {
 fun PlayerBar(progress: Progress, onSettings: (() -> Unit)?) {
     val p = progress.profile
     val (into, need) = Leveling.within(p.xp)
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(PlayerBarHeight).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         LevelRing(p.level, into.toFloat() / need, 46.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
@@ -163,16 +186,19 @@ private fun FeaturedCard(
                 "${m.songTitle}  ·  ${m.artist}  ·  ${durationText(m.durationMs.toLong())}  ·  ${m.bpm.toInt()} BPM",
                 style = Type.Small.copy(color = Ink.Dim), maxLines = 1
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Stars(rec?.stars ?: 0, 22.dp, gap = 5.dp)
+                Stars(rec?.stars ?: 0, 20.dp, gap = 4.dp)
                 Spacer(Modifier.weight(1f))
-                Column(horizontalAlignment = Alignment.End) {
-                    Label("Best · ${diff.label}", color = Ink.Faint)
-                    Text(rec?.let { scoreText(it.score) } ?: "—", style = Type.Number.copy(fontSize = 20.sp))
+                if (rec != null) {
+                    Label("Best", color = Ink.Faint)
+                    Spacer(Modifier.width(8.dp))
+                    Text(scoreText(rec.score), style = Type.Number.copy(fontSize = 18.sp))
+                } else {
+                    Label("Not cleared on ${diff.label}", color = Ink.Faint)
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
             DifficultyPicker(diff, onDiff, Modifier.fillMaxWidth(), stars = { progress.record(level.number, it)?.stars ?: 0 })
             Spacer(Modifier.height(14.dp))
             GlowButton("Play", Modifier.fillMaxWidth(), icon = Icons.Rounded.PlayArrow, height = 62.dp, onClick = onPlay)

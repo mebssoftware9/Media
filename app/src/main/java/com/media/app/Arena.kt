@@ -119,6 +119,9 @@ class Arena(val world: World, private val density: Float, seed: Long = 11L, priv
     private val rnd = java.util.Random(seed)
     private fun dp(v: Float) = v * density
 
+    /** Draw the beating core inside Deep Impact's arch. Off where a title sits there. */
+    var core = true
+
     private val primary = Color(world.primary)
     private val secondary = Color(world.secondary)
     private val deep = Color(world.deep)
@@ -273,8 +276,10 @@ class Arena(val world: World, private val density: Float, seed: Long = 11L, priv
         path.reset()
         path.addArc(androidx.compose.ui.geometry.Rect(vx - R * 1.04f, vy - R * 1.04f, vx + R * 1.04f, vy + R * 1.04f), 180f, 180f)
         drawPath(path, secondary.copy(alpha = (0.10f + 0.20f * s.bar) * L), style = Stroke(dp(1.2f)))
-        // A screen inside the arch: the core, beating.
+        // A screen inside the arch: the core, beating (or, on Home, the
+        // light behind the game's name).
         glows.draw(this, vx, vy - inner * 0.42f, inner * 0.75f, inner * 0.5f, world.primary, (0.10f + 0.35f * s.beat + 0.12f * s.hit) * L)
+        if (!core) return@with
         diamond(this, vx, vy - inner * 0.42f, inner * (0.18f + 0.03f * s.beat), primary.copy(alpha = (0.55f + 0.4f * s.beat) * L), dp(2f))
         diamond(this, vx, vy - inner * 0.42f, inner * 0.08f, Ink.LanesBright[0].copy(alpha = (0.6f + 0.4f * s.beat) * L), 0f)
     }

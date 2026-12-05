@@ -337,9 +337,7 @@ internal fun Hud(level: LoadedLevel, diff: Difficulty, run: Run, chart: Chart, t
     val now = nowMs().coerceIn(0f, total)
     Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))) {
-                LevelArt(level.campaign.world, Modifier.fillMaxSize(), horizon = 0.75f)
-            }
+            LevelEmblem(level.campaign, size = 40.dp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(level.campaign.title.uppercase(), style = Type.Strong.copy(fontWeight = FontWeight(900), letterSpacing = 0.08.em))
