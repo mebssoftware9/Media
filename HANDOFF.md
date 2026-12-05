@@ -38,8 +38,10 @@ Progress (SharedPreferences "via_game"): settings, bests, XP, streak, daily
 - **The app's log** (tag `Via`): how long a song took to compose or to hear,
   `ready:` when a song has loaded and `finished:` with its score. The
   emulator script waits on those lines; `adb logcat -s Via` shows them.
-- **Play is full screen.** The bars hide for a run and come back after; the
-  board is laid out as if they were showing, and again when insets change.
+- **The bars stay during play.** Hiding them made Android 14 lay its
+  one-time "Viewing full screen" panel over the board in the first song
+  (and it ate Back). The board lays out again whenever the insets change:
+  they arrive a frame after the first draw.
 - **Strings** are English, in the Kotlin for now. Translations can come back
   through `res/values-*/strings.xml`; `tools/check_translations.py` checks
   them once there are any.

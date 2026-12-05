@@ -1,10 +1,7 @@
 package com.media.app
 
-import android.app.Activity
-import android.content.ContextWrapper
 import android.util.Log
 import android.view.HapticFeedbackConstants
-import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -18,7 +15,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,9 +22,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
-import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -66,9 +62,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.max
@@ -183,7 +176,6 @@ private fun LoadingView(song: Song, look: Look?, failed: Boolean, onQuit: () -> 
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BoardView(
     song: Song,
@@ -216,12 +208,10 @@ private fun BoardView(
     var finished by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val offset = settings.offsetMs.toDouble()
-    // Measured as if the bars were showing, so nothing moves when they hide.
-    val topInset = max(
-        WindowInsets.statusBarsIgnoringVisibility.getTop(density), WindowInsets.displayCutout.getTop(density)
-    ).toFloat()
-    val bottomInset = WindowInsets.navigationBarsIgnoringVisibility.getBottom(density).toFloat()
-    FullScreen(view)
+    // The bars stay: hiding them makes Android lay its "Viewing full screen"
+    // panel over the board the first time, in the player's first song.
+    val topInset = max(WindowInsets.statusBars.getTop(density), WindowInsets.displayCutout.getTop(density)).toFloat()
+    val bottomInset = WindowInsets.navigationBars.getBottom(density).toFloat()
 
     val duck = remember { floatArrayOf(0f) }
     remember {
@@ -341,8 +331,7 @@ private fun BoardView(
         }
         IconButton(
             onClick = { pauseNow() },
-            modifier = Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
-                .padding(top = 6.dp, end = 6.dp)
+            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 6.dp, end = 6.dp)
         ) {
             Icon(Icons.Rounded.Pause, contentDescription = "Pause", tint = Ink.Text.copy(alpha = 0.8f))
         }
@@ -422,23 +411,5 @@ private class AutoPlayer {
             releaseAt[n.lane] = if (n.hold) n.endMs else n.timeMs + 60f
             next++
         }
-    }
-}
-
-/**
- * While a song plays, the status and navigation bars are hidden: nothing to
- * read but the board, and a swipe from an edge in the middle of a run only
- * peeks at the bars instead of leaving the game.
- */
-@Composable
-private fun FullScreen(view: View) {
-    DisposableEffect(view) {
-        var c = view.context
-        while (c is ContextWrapper && c !is Activity) c = c.baseContext
-        val window = (c as? Activity)?.window
-        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
-        bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        bars?.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose { bars?.show(WindowInsetsCompat.Type.systemBars()) }
     }
 }
