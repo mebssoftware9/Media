@@ -72,8 +72,13 @@ class Board(
 
     private fun dp(v: Float) = v * density
 
+    private var bottomInset = 0f
+
+    fun laidOut(width: Float, height: Float, insetTop: Float, insetBottom: Float): Boolean =
+        w == width && h == height && top == insetTop && bottomInset == insetBottom
+
     fun layout(width: Float, height: Float, insetTop: Float, insetBottom: Float) {
-        w = width; h = height; top = insetTop
+        w = width; h = height; top = insetTop; bottomInset = insetBottom
         cx = w / 2f
         pw = min(w - dp(20f), dp(480f))
         coverS = (min(w, h) * 0.2f).coerceIn(dp(64f), dp(124f))

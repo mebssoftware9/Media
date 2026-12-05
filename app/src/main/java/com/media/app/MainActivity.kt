@@ -101,13 +101,14 @@ private fun GameApp(launch: DebugLaunch?) {
         )
     }
     var library by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var scanned by remember { mutableStateOf(false) }
     var allowed by remember { mutableStateOf(Library.granted(context)) }
     var plays by remember { mutableStateOf(0) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     fun rescan() {
         allowed = Library.granted(context)
-        scope.launch { library = Library.scan(context) }
+        scope.launch { library = Library.scan(context); scanned = true }
     }
 
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { rescan() }
@@ -133,6 +134,7 @@ private fun GameApp(launch: DebugLaunch?) {
     when (val s = screen) {
         Screen.Home -> HomeScreen(
             library = library,
+            libraryScanned = scanned,
             libraryAllowed = allowed,
             onAllow = { ask.launch(Library.permission()) },
             onPlay = { song, daily -> play(song, progress.settings.difficulty, daily) },

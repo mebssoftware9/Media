@@ -52,6 +52,7 @@ class GameTest {
                 }
                 // Perfect play: every note Perfect, holds kept to the end.
                 val run = Run(chart, d)
+                assertTrue("no Surge in the count-in", !run.surgeOn(-2500f) && run.multiplier(-2500f) == 1f)
                 val held = IntArray(4) { -1 }
                 var t = -500f
                 var ni = 0

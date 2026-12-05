@@ -99,7 +99,7 @@ class Run(val chart: Chart, val diff: Difficulty) {
     val judged: Int get() = counts.sum()
     val total: Int get() = notes.size
 
-    fun surgeOn(nowMs: Float): Boolean = nowMs < surgeUntilMs
+    fun surgeOn(nowMs: Float): Boolean = surgeUntilMs > 0f && nowMs < surgeUntilMs
 
     /** 0..1 of every note judged so far, Perfect = 1. */
     val accuracy: Float get() = if (judged == 0) 1f else valueSum / judged

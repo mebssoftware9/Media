@@ -81,7 +81,10 @@ fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, onSelect:
 @Composable
 fun Thumb(song: Song, size: Dp, corner: Dp = 10.dp) {
     val context = LocalContext.current
+    // The state outlives a change of song (the daily card's song changes once
+    // the phone's music is in): start from this song's picture, never the last one's.
     val img by produceState<ImageBitmap?>(Covers.cachedThumb(song), song.key) {
+        value = Covers.cachedThumb(song)
         if (value == null) value = runCatching { Covers.thumb(context, song) }.getOrNull()
     }
     val m = Modifier.size(size).clip(RoundedCornerShape(corner))

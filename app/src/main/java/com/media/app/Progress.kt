@@ -262,12 +262,24 @@ class Progress private constructor(context: Context) {
         seenHowTo = prefs.getBoolean("howto", false)
     )
 
+    /** Today's song: chosen the first time it is asked for today, then the same all day. */
+    fun daily(songs: List<Song>): Song? {
+        val t = today()
+        if (prefs.getLong("dailyPickDay", -1L) == t) {
+            val kept = prefs.getString("dailyPickKey", null)
+            songs.firstOrNull { it.key == kept }?.let { return it }
+        }
+        val s = dailyPick(songs, t) ?: return null
+        prefs.edit().putLong("dailyPickDay", t).putString("dailyPickKey", s.key).apply()
+        return s
+    }
+
     companion object {
         @Volatile private var instance: Progress? = null
         fun get(context: Context): Progress =
             instance ?: synchronized(this) { instance ?: Progress(context.applicationContext).also { instance = it } }
 
-        /** Today's song: the same all day, a different one tomorrow. */
+        /** A song for [day], from a hash of it: a different one tomorrow. */
         fun dailyPick(songs: List<Song>, day: Long): Song? {
             if (songs.isEmpty()) return null
             val h = ((day * 2654435761L) xor (day ushr 3)) and 0x7fffffff

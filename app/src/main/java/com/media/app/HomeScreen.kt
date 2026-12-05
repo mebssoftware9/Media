@@ -32,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 // ============================================================================
 //  HOME - a reason to play today, and every song as a level
@@ -56,6 +58,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun HomeScreen(
     library: List<Song>,
+    libraryScanned: Boolean,
     libraryAllowed: Boolean,
     onAllow: () -> Unit,
     onPlay: (Song, Boolean) -> Unit,
@@ -67,12 +70,22 @@ fun HomeScreen(
     val diff = settings.difficulty
     var query by rememberSaveable { mutableStateOf("") }
     val all = remember(library) { Library.originals + library }
-    val daily = remember(all, progress.today()) { Progress.dailyPick(all, progress.today()) }
+    // Chosen once the phone's music is in, then kept all day.
+    val daily = remember(all, libraryScanned, progress.today()) { if (libraryScanned) progress.daily(all) else null }
     val shown = remember(library, query) {
         if (query.isBlank()) library
         else library.filter { it.title.contains(query, true) || it.artist.contains(query, true) }
     }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    // Today's song is the one most likely played next: hear it now, while the
+    // list is read, so it starts at once. Leaving the screen stops it.
+    LaunchedEffect(daily?.key) {
+        val d = daily ?: return@LaunchedEffect
+        if (d.original != null || Levels.heard(context, d)) return@LaunchedEffect
+        delay(1500)
+        Levels.shape(context, d)
+    }
 
     LazyColumn(
         Modifier.fillMaxSize().background(Ink.Ground).statusBarsPadding(),

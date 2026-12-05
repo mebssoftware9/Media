@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.MediaStore
+import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -113,14 +115,25 @@ object Originals {
 
     fun ready(context: Context, o: OriginalSong): Boolean = file(context, o).exists()
 
-    /** The Original's file, composed the first time it is asked for (a second or two). */
+    /**
+     * The Original's file, composed the first time it is asked for. It is
+     * heard there and then, from the samples themselves, through the same
+     * band meter a decoded song goes through: its level is ready the moment
+     * its file is.
+     */
     suspend fun uri(context: Context, o: OriginalSong): Uri = lock.withLock {
         val f = file(context, o)
         if (!f.exists()) {
             withContext(Dispatchers.Default) {
+                val t0 = SystemClock.elapsedRealtime()
                 val pcm = Synth.render(Synth.composition(o))
+                val t1 = SystemClock.elapsedRealtime()
+                val meter = BandMeter(Synth.RATE, SoundShape.HZ)
+                for (x in pcm) meter.push(x)
+                meter.shape()?.let { shape -> Library.originals.firstOrNull { it.original == o }?.let { Levels.keep(context, it, shape) } }
                 f.parentFile?.listFiles()?.filter { it.name.startsWith(o.slug + "-") }?.forEach { it.delete() }
                 Synth.writeWav(pcm, f)
+                Log.i("Via", "composed ${o.slug} in ${t1 - t0} ms, heard and saved in ${SystemClock.elapsedRealtime() - t1} ms")
             }
         }
         Uri.fromFile(f)

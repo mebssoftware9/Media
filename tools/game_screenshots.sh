@@ -76,6 +76,23 @@ burst() {
     -loop 0 "$OUT/$name.gif" || echo "gif $name failed"
 }
 
+# The app logs "ready: <song>" when a song has loaded and "finished: <song>"
+# when its results come up (tag Via). The board is one canvas a UI dump
+# cannot see into, so these lines are how the script knows where it is.
+logcount() {
+  adb logcat -d -s Via:I Via:W 2>/dev/null | grep -c "$1"
+}
+
+# Waits up to SECONDS for more lines matching PATTERN than BEFORE.
+wait_log() {
+  local i
+  for i in $(seq 1 "$3"); do
+    [ "$(logcount "$1")" -gt "$2" ] && return 0
+    sleep 1
+  done
+  return 1
+}
+
 start() {
   adb shell am force-stop $PKG
   sleep 1
@@ -109,17 +126,20 @@ sleep 2
 shot 02-home-scrolled
 
 echo "== First Light, played by autoplay, start to finish"
+READY=$(logcount "ready:")
+DONE=$(logcount "finished:")
 start --es play first-light --ez autoplay true
 T0=$(date +%s)
-sleep 2
+sleep 1
 shot 03-loading fast
-sleep 3
+wait_log "ready:" "$READY" 150 || echo "::warning::First Light did not load in 150 s"
+echo "First Light loaded after $(( $(date +%s) - T0 )) s"
 shot 04-ready fast
 adb shell screenrecord --time-limit 40 --bit-rate 8000000 /sdcard/play.mp4 &
 REC=$!
-sleep 8
+sleep 7
 shot 05-play-verse fast
-sleep 10
+sleep 8
 burst 06-play-burst
 sleep 4
 shot 07-play-build fast
@@ -127,12 +147,11 @@ sleep 8
 shot 08-play-drop fast
 wait $REC 2>/dev/null
 adb pull /sdcard/play.mp4 "$OUT/09-play.mp4" >/dev/null 2>&1 || echo "no recording"
-sleep 10
+sleep 8
 shot 10-play-break fast
-# First Light is 82 seconds, after a two-second count-in; results follow.
-NOW=$(date +%s)
-LEFT=$(( 105 - (NOW - T0) ))
-[ $LEFT -gt 0 ] && sleep $LEFT
+# First Light is 82 seconds after a short count-in; the results follow.
+wait_log "finished:" "$DONE" 120 || echo "::warning::First Light did not finish"
+sleep 3
 shot 11-results
 adb shell input swipe 540 1900 540 600 500
 sleep 1
@@ -140,8 +159,10 @@ shot 12-results-scrolled
 
 for slug in night-drive ember-run; do
   echo "== $slug"
+  READY=$(logcount "ready:")
   start --es play "$slug" --ez autoplay true
-  sleep 24
+  wait_log "ready:" "$READY" 120 || echo "::warning::$slug did not load in 120 s"
+  sleep 16
   shot "13-$slug" fast
   sleep 6
   shot "14-$slug" fast
@@ -155,9 +176,13 @@ if ! tap "Fireflies"; then
   sleep 2
   tap "Fireflies" || echo "::warning::Fireflies not in the list"
 fi
-sleep 4
+READY=$(logcount "ready:")
+sleep 2
 shot 15-library-loading fast
-sleep 12
+T0=$(date +%s)
+wait_log "ready:" "$READY" 240 || echo "::warning::Fireflies did not load in 240 s"
+echo "Fireflies loaded after $(( $(date +%s) - T0 )) s"
+sleep 5
 shot 16-library-play fast
 # Tap the four lanes in turn at the line, roughly on the beat (120 BPM).
 for i in $(seq 1 24); do
@@ -167,10 +192,12 @@ for i in $(seq 1 24); do
 done
 wait
 shot 17-library-taps fast
+# Back pauses a run (Back on the loading screen would leave it, and Back on
+# Home would leave the app: so only Quit, never a second Back).
 adb shell input keyevent 4
 sleep 2
 shot 18-paused
-tap "Quit" || adb shell input keyevent 4
+tap "Quit" || echo "::warning::no Quit on screen"
 sleep 3
 
 echo "== options and the tap test"
@@ -180,6 +207,9 @@ tap "Start" && sleep 3 && shot 21-tap-test-running fast
 
 echo "== log"
 adb logcat -d > "$DBG/logcat.txt"
+adb logcat -d -s Via:I Via:W > "$DBG/via.txt" 2>/dev/null
+echo "What the app said (loading times, results):"
+cat "$DBG/via.txt"
 grep -E "AndroidRuntime|FATAL|com.media.app|ExoPlayer|MediaCodec" "$DBG/logcat.txt" | tail -200 > "$DBG/logcat-app.txt" || true
 if grep -q "FATAL EXCEPTION" "$DBG/logcat.txt"; then
   echo "::error::The app crashed"
