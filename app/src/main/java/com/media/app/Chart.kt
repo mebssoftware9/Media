@@ -218,7 +218,8 @@ object ChartMaker {
     /**
      * Lanes from the beat's place in the bar, so a groove that repeats in
      * the music repeats under the fingers: a note on the bar's first beat
-     * plays lane 2, the second lane 1, the third lane 3, the fourth lane 4.
+     * plays lane 2, the second lane 1, the third lane 3, the fourth lane 4,
+     * and the next four bars answer in mirror.
      * Between the beats, a kick answers the kick before it in the middle,
      * a snare the snare before it on the outside, and hi-hats sweep.
      */
@@ -227,14 +228,16 @@ object ChartMaker {
         var lastF = -1000
         var lastOuter = 3
         var hatStep = 0
-        val byBeat = intArrayOf(1, 0, 2, 3)
+        // Every other four bars the pattern is mirrored: a phrase, then its answer.
+        val byBeat = arrayOf(intArrayOf(1, 0, 2, 3), intArrayOf(2, 3, 1, 0))
         val hatCycle = intArrayOf(3, 2, 1, 0, 1, 2)
         for (n in notes) {
             val beat = beatIndex(beats, n.f, period)
             val inBar = (((beat - phase) % 4) + 4) % 4
+            val phrase = Math.floorDiv(beat - phase, 16)
             val on = beats.size < 8 || onBeat(beats, n.f)
             var lane = when {
-                on -> byBeat[inBar]
+                on -> byBeat[Math.floorMod(phrase, 2)][inBar]
                 n.voice == Voice.KICK -> if (last == 1 || last == 2) 3 - last else 1 + (beat and 1)
                 n.voice == Voice.SNARE -> 3 - lastOuter
                 else -> hatCycle[hatStep++ % hatCycle.size]

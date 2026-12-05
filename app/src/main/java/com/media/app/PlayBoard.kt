@@ -159,6 +159,9 @@ class Board(
             return
         }
         flash[l] = 1f
+        // The player's hit is the world's hit.
+        val p = when (e.judgement) { Judgement.PERFECT -> 1f; Judgement.GREAT -> 0.75f; else -> 0.5f } * (if (e.hold) 0.5f else 1f)
+        if (e.voice == Voice.KICK) { signal.hitKick(p); kickAge = 0f } else signal.hitSnare(p)
         val c = noteArgb(e.voice)
         rLane[rNext] = l; rAge[rNext] = 0f; rCol[rNext] = c; rNext = (rNext + 1) % rN
         if (effects) {
@@ -199,10 +202,31 @@ class Board(
         val target = if (run.failed) 0f else run.light
         lightShown += (target - lightShown) * (1f - exp(-dt / 0.35f))
         if (run.failed && failedAt.isNaN()) failedAt = now
-        val kicksBefore = signal.kicks
-        hear(signal, shape, now.toLong(), 1f, playing && now >= 0f, 1f, dt)
-        if (signal.kicks != kicksBefore) kickAge = 0f else kickAge += dt
+        listen(dt, now, playing && now >= 0f)
+        kickAge += dt
         scene.advance(dt, signal)
+    }
+
+    /**
+     * The world hears the song's bands as always, louder the more light
+     * there is; but its hits are the player's: a note played strikes the
+     * world, a note missed leaves it still. Played perfectly, it moves
+     * exactly as the music alone would move it.
+     */
+    private fun listen(dt: Float, now: Float, playing: Boolean) {
+        val target = if (playing) 1f else 0f
+        signal.energy += (target - signal.energy) * (1f - exp(-dt / if (target > signal.energy) 0.35f else 0.9f))
+        var bass = 0f
+        var mid = 0f
+        var hats = 0f
+        if (shape != null && playing) {
+            val k = 0.45f + 0.55f * lightShown
+            val pos = now.toLong() + 30L
+            bass = shape.low.levelAt(pos) * k
+            mid = shape.mid.levelAt(pos) * k
+            hats = shape.high.levelAt(pos) * k
+        }
+        signal.follow(dt, bass, mid, hats)
     }
 
     // ------------------------------------------------------------ draw --

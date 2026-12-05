@@ -71,7 +71,13 @@ object Covers {
         return if (l >= 0.42f) argb or (0xff shl 24) else mixArgb(argb or (0xff shl 24), -1, (0.42f - l) / 0.9f + 0.12f)
     }
 
+    /** A picture whose pixels can be read: the world and its colours come from them. */
     private fun bitmap(context: Context, song: Song, px: Int): Bitmap {
+        val b = decoded(context, song, px)
+        return if (Build.VERSION.SDK_INT >= 26 && b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b
+    }
+
+    private fun decoded(context: Context, song: Song, px: Int): Bitmap {
         song.original?.let { return paintOriginal(it, px) }
         val uri = song.uri ?: return paintBlank(song.title, px)
         if (Build.VERSION.SDK_INT >= 29) {

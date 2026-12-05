@@ -107,14 +107,22 @@ fun PlayScreen(
     var attempt by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(song, diff) {
-        val lk = Covers.look(context, song)
-        look = lk
-        val chart = Levels.chart(context, song, diff)
-        if (chart == null) { failed = true; return@LaunchedEffect }
-        audio.load(song.playableUri(context))
-        var waited = 0
-        while (!audio.ready && waited < 200) { delay(50); waited++ }
-        loaded = Loaded(chart, lk, Levels.shape(context, song))
+        // A file that cannot be decoded or read says so; it never takes the app down.
+        try {
+            val lk = Covers.look(context, song)
+            look = lk
+            val chart = Levels.chart(context, song, diff)
+            if (chart == null) { failed = true; return@LaunchedEffect }
+            audio.load(song.playableUri(context))
+            var waited = 0
+            while (!audio.ready && waited < 200) { delay(50); waited++ }
+            if (!audio.ready) { failed = true; return@LaunchedEffect }
+            loaded = Loaded(chart, lk, Levels.shape(context, song))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed = true
+        }
     }
     BackHandler(enabled = loaded == null) { onQuit() }
 
@@ -199,9 +207,11 @@ private fun BoardView(
     val topInset = WindowInsets.statusBars.getTop(density).toFloat()
     val bottomInset = WindowInsets.navigationBars.getBottom(density).toFloat()
 
+    val duck = remember { floatArrayOf(0f) }
     remember {
         run.onEvent = { e ->
             board.onEvent(e)
+            if (e.judgement == Judgement.MISS) duck[0] = 1f
             if (settings.haptics && e.judgement != Judgement.MISS && !e.hold) {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             }
@@ -250,8 +260,11 @@ private fun BoardView(
                 run.update(judgeNow)
                 board.step(dt, showNow, audio.state == GameAudio.State.PLAYING)
                 tick = ns
+                // A miss dips the music for a moment: the song falters with you.
+                duck[0] = max(0f, duck[0] - dt / 0.35f)
                 val end = loaded.chart.lastMs
-                if (judgeNow > end + 800f) audio.setVolume(1f - (judgeNow - end - 800f) / 1400f)
+                val fade = if (judgeNow > end + 800f) 1f - (judgeNow - end - 800f) / 1400f else 1f
+                audio.setVolume(fade * (1f - 0.4f * duck[0]))
                 if (audio.interrupted) pauseNow()
                 if (judgeNow > end + 2200f || (audio.ended && judgeNow > end)) finish()
                 if (!board.failedAt.isNaN() && showNow - board.failedAt > 1600f) finish()

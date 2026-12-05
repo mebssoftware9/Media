@@ -58,6 +58,7 @@ class GameAudio(context: Context) {
         interrupted = false
         anchorSong = fromMs
         anchorUp = now
+        volume = 1f
         player.volume = 1f
         if (fromMs < 0) {
             player.seekTo(0)
@@ -129,8 +130,14 @@ class GameAudio(context: Context) {
         }
     }
 
+    private var volume = 1f
+
+    /** Called every frame; the player only hears about real changes. */
     fun setVolume(v: Float) {
-        player.volume = v.coerceIn(0f, 1f)
+        val c = v.coerceIn(0f, 1f)
+        if (c == volume || (abs(c - volume) < 0.004f && c != 0f && c != 1f)) return
+        volume = c
+        player.volume = c
     }
 
     fun release() {
