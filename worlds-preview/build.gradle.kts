@@ -27,6 +27,10 @@ sourceSets {
             "com/media/app/LivingWorld.kt",
             "com/media/app/SoundShape.kt",
             "com/media/app/BeatGrid.kt",
+            // The game: charts, judging, and the Originals' synth.
+            "com/media/app/Chart.kt",
+            "com/media/app/Run.kt",
+            "com/media/app/Synth.kt",
             // Chapters for podcasts and audiobooks, on TagReader's byte source.
             "com/media/app/ChapterReader.kt",
             "com/media/app/TagReader.kt"

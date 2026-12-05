@@ -1,0 +1,89 @@
+# Via, the game: does it run, and what does it look like.
+#
+#   logic   The JVM tests (worlds-preview/): the worlds, and the game -
+#           each Original composed, charted at every difficulty and played
+#           perfectly and badly (GameTest). Fast.
+#   phone   The real app on an Android emulator: the debug build, a whole
+#           song played by the debug autoplay, each Original's world, a song
+#           from the phone's own music played with taps, the options
+#           (tools/game_screenshots.sh). Fails if the app crashes.
+#
+# Both upload what they made as artifacts on the run page.
+name: Game check
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - "app/**"
+      - "worlds-preview/**"
+      - "tools/game_screenshots.sh"
+      - ".github/workflows/game-check.yml"
+  workflow_dispatch:
+
+jobs:
+  logic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests
+        run: ./gradlew --no-daemon --stacktrace :worlds-preview:test
+      - name: Keep the test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-test-report
+          path: |
+            worlds-preview/build/reports/tests
+            worlds-preview/build/test-results
+          if-no-files-found: warn
+
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Debug build with an x86_64 split for the emulator
+        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug -Pvia.extraAbi=x86_64
+      - name: Test songs
+        run: |
+          sudo apt-get install -y --no-install-recommends ffmpeg >/dev/null 2>&1 || true
+          python3 tools/make_world_tracks.py tracks
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Play on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          QEMU_AUDIO_DRV: none
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
+          script: bash tools/game_screenshots.sh "$(ls app/build/outputs/apk/debug/*x86_64*.apk | head -1)" tracks
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-phone
+          path: screens
+          if-no-files-found: warn

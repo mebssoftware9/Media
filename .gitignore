@@ -21,3 +21,4 @@ gradle.local.properties
 
 # Python bytecode from running the tools/ scripts
 __pycache__/
+/worlds-preview/build/

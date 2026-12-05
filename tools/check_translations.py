@@ -81,7 +81,9 @@ def main():
 
     locales = sorted(d for d in os.listdir(RES)
                      if d.startswith("values-") and os.path.exists(os.path.join(RES, d, "strings.xml")))
-    if not locales:
+    # Nothing to translate (every English string is translatable="false"):
+    # no translations are needed. Once there are strings, they all are.
+    if not locales and (en_s or en_p):
         problems.append("no translations found")
     for d in locales:
         lang = d.split("-")[1]
