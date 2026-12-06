@@ -37,11 +37,14 @@ from the first launch; the next levels arrive as downloads.
   starts with 100 (and 25 a star earned before coins came). The coin chip
   in the top bar opens the collection; the last three also want a player
   level. Nothing costs real money.
-- **Ads.** A rewarded ad for Try again, and an interstitial now and then as
-  the player leaves a results screen: never to a new player (not before the
-  third results), at most every second level, three minutes or more after
-  any full-screen ad, never in the app's first two minutes, never during
-  play or on the lose screen (`Breaks` in Campaign.kt, `Ads.betweenLevels`).
+- **Ads.** Three rewarded videos, each one the player asks for: Try again
+  on the lose screen, "2× coins" on a results screen, and "+40 free coins"
+  in the orb shop (5 a day). An interstitial at the game's breaks: leaving
+  a results screen (Replay, Next, Levels) and Restart or Quit on the lose
+  screen; never during play, not before the second break, not in the first
+  minute, 90 s or more after any full-screen ad (`Breaks` in Campaign.kt,
+  `Ads.atBreak`). The consent form is asked again if the first launch was
+  offline.
 - **Updates.** Google Play's in-app updates (`Updates.kt`): a new release
   downloads in the background and the menus offer a restart; one given
   in-app update priority 4 or 5 in Play installs at once.

@@ -23,24 +23,28 @@ import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.google.android.ump.ConsentInformation
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
+import java.lang.ref.WeakReference
 import kotlin.math.min
 
 // ============================================================================
-//  ADS - a rewarded ad to take a lost run up again, and now and then an
-//  interstitial between levels
+//  ADS - rewarded videos the player chooses, and an interstitial at breaks
 //
 //  At launch: Google's consent form where the law asks for one (UMP), then
-//  the Mobile Ads SDK, then both ads loaded and kept ready. The lose
-//  screen's Try again shows the rewarded one; the run goes on once the
-//  reward is earned. If there is no ad to show (offline, no fill, no
-//  consent to ask for one), Try again is free: the player is never stuck
-//  for want of an ad.
+//  the Mobile Ads SDK, then both ads loaded and kept ready. If the consent
+//  check cannot reach Google (offline at launch) it is tried again, so a
+//  session that starts offline still gets its ads once the phone is back.
 //
-//  The interstitial comes only as the player leaves a results screen, the
-//  natural break between levels, and only as Breaks allows: not for a new
-//  player, at most every second level, three minutes or more after any
-//  full-screen ad. Never during play, at launch or on the lose screen. If
-//  none is loaded the game goes on at once: nothing waits for an ad.
+//  Rewarded (one unit, three places, all opt-in):
+//    - Try again on the lose screen: the run goes on once the reward is
+//      earned; with no ad to show it is free, so no one is ever stuck.
+//    - Double coins on the results.
+//    - Free coins in the orb shop, Coins.ADS_PER_DAY a day.
+//
+//  Interstitial: only at a break (leaving a results screen; Restart or
+//  Quit after a fall), only as Breaks allows: not at a new player's first
+//  break, one per 90 s of any full-screen ad at most, not in the app's
+//  first minute. Never during play. If none is loaded the game goes on at
+//  once: nothing waits for an ad.
 //
 //  The IDs come from the build (app/build.gradle.kts): Google's test IDs
 //  unless a release is given the app's own.
@@ -51,7 +55,7 @@ object Ads {
     /** How a rewarded ad went: watched to the reward, closed before it, or none could be shown. */
     enum class Result { EARNED, CLOSED, UNAVAILABLE }
 
-    /** The rewarded ad, for the lose screen's button. */
+    /** The rewarded ad, for the buttons that offer one. */
     var state by mutableStateOf(State.OFF)
         private set
     /** Settings shows "Privacy choices" when the consent form asks for a way back to it. */
@@ -85,6 +89,7 @@ object Ads {
     private var lastFullScreen = 0L
     /** Off while a test drives the game (MainActivity's debug launch). */
     var interstitials = true
+    private var consentTries = 0
 
     /** Off under Robolectric (the screens rendered on the JVM): no Play services there. */
     private val off = Build.FINGERPRINT == "robolectric"
@@ -95,6 +100,11 @@ object Ads {
         started = true
         app = activity.applicationContext
         startedAt = SystemClock.elapsedRealtime()
+        gather(activity)
+    }
+
+    /** The consent check, and the SDK once ads may be asked for. Tried again while it cannot reach Google. */
+    private fun gather(activity: Activity) {
         val info = try { UserMessagingPlatform.getConsentInformation(activity) } catch (e: Exception) {
             Log.w("Hopsody", "ads: no consent information", e); return
         }
@@ -107,7 +117,14 @@ object Ads {
                     if (info.canRequestAds()) initialize()
                 }
             },
-            { err -> Log.w("Hopsody", "ads: consent update: ${err.message}") }
+            { err ->
+                Log.w("Hopsody", "ads: consent update: ${err.message}")
+                // Offline at launch, most likely: again in 20 s, 40 s ... up to 8 tries.
+                if (!initialized && ++consentTries <= 8) {
+                    val ref = WeakReference(activity)
+                    main.postDelayed({ ref.get()?.takeIf { !it.isFinishing && !it.isDestroyed }?.let { gather(it) } }, 20_000L * consentTries)
+                }
+            }
         )
         // Consent given in an earlier session: no need to wait for the update.
         if (info.canRequestAds()) initialize()
@@ -165,6 +182,7 @@ object Ads {
      */
     fun show(activity: Activity, onDone: (Result) -> Unit) {
         val a = ad
+        if (showing) return
         if (a == null || off) { onDone(Result.UNAVAILABLE); return }
         ad = null
         state = State.OFF
@@ -214,25 +232,27 @@ object Ads {
     }
 
     /**
-     * Leaving a results screen: an interstitial if one is due and loaded,
-     * then [then] once it has closed; otherwise [then] at once.
+     * A break (leaving a results screen; Restart or Quit after a fall): an
+     * interstitial if one is due and loaded, then [then] once it has
+     * closed; otherwise [then] at once. A tap while an ad is up is ignored.
      */
-    fun betweenLevels(activity: Activity, then: () -> Unit) {
+    fun atBreak(activity: Activity, then: () -> Unit) {
+        if (showing) return
         if (off) { then(); return }
         val prefs = activity.getSharedPreferences("ads", Context.MODE_PRIVATE)
-        val left = prefs.getInt("resultsLeft", 0) + 1
+        val left = prefs.getInt("breaks", 0) + 1
         val since = prefs.getInt("sinceBreak", 0) + 1
         val now = SystemClock.elapsedRealtime()
         // One kept past the hour it is good for is let go, and a fresh one asked for.
         if (inter != null && now - interLoadedAt >= AD_LIFETIME_MS) { inter = null; loadInterstitial() }
         val a = inter
-        val due = interstitials && enabled && !showing && Breaks.due(left, since, now - lastFullScreen, now - startedAt)
+        val due = interstitials && enabled && Breaks.due(left, since, now - lastFullScreen, now - startedAt)
         if (a == null || !due) {
-            prefs.edit().putInt("resultsLeft", left).putInt("sinceBreak", since).apply()
+            prefs.edit().putInt("breaks", left).putInt("sinceBreak", since).apply()
             then()
             return
         }
-        prefs.edit().putInt("resultsLeft", left).putInt("sinceBreak", 0).apply()
+        prefs.edit().putInt("breaks", left).putInt("sinceBreak", 0).apply()
         inter = null
         var done = false
         fun end() {
@@ -254,8 +274,15 @@ object Ads {
         a.show(activity)
     }
 
+    /** A rewarded video can be offered now (for a button that only shows when one can). */
+    val offerable: Boolean get() = enabled && !showing && state == State.READY
+
     /** The screens rendered on the JVM (ScreenShots): drawn as they are with ads on. */
     internal fun pretendEnabled() { enabled = true }
+    /** ...and with a rewarded video loaded, for the buttons that only show then. */
+    internal fun pretendReady() { enabled = true; state = State.READY }
+    /** ...and back to no ads, so one render's ad does not leak into the next. */
+    internal fun pretendOff() { enabled = false; state = State.OFF }
 
     /** Settings' "Privacy choices": the consent form again. */
     fun privacyChoices(activity: Activity) {

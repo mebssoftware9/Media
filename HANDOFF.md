@@ -133,8 +133,15 @@ achievements, settings.  Campaign.kt: the rules.
   free. The tiles land silently: the per-tile sounds fought the songs.
 - **Ads.** `Ads.kt`: Google's consent form (UMP 4.0.0) at launch where the
   law asks for one, then the Mobile Ads SDK (play-services-ads 25.5.0) and
-  one rewarded ad kept loaded. No ad to show (offline, no fill, no consent
-  yet): Try again is free after up to 5 s. Settings > About shows Privacy
+  one rewarded ad kept loaded. A failed consent update (offline at launch)
+  is retried every 20 s, 40 s, ... up to 8 times while the app is open.
+  No ad to show (offline, no fill, no consent yet): Try again is free after
+  up to 5 s. The same rewarded unit serves the two coin videos (they show
+  only when one is loaded, `Ads.offerable`): "Watch video: 2× coins" on
+  Results (`Progress.addCoins`, the run's coins again) and "+40 free coins"
+  in the orb shop (`Coins.PER_AD`, `Coins.ADS_PER_DAY` = 5 a day,
+  `Progress.coinVideoWatched`). Separate AdMob units for them would only
+  split the reporting. Settings > About shows Privacy
   choices when the consent form wants a way back. The IDs are in
   `app/build.gradle.kts`: the app's own (`ADMOB_APP`, `ADMOB_REWARDED`, the
   Try again unit) for a release, Google's test IDs for a debug build, which
@@ -142,11 +149,11 @@ achievements, settings.  Campaign.kt: the rules.
   `-PADMOB_INTERSTITIAL_ID` (or the environment) override them. No Play
   Billing, ever: the Release workflow fails if it appears.
 - **Interstitials.** `ADMOB_INTERSTITIAL` (ca-app-pub-9121922395304175/6500139673),
-  shown only by `Ads.betweenLevels` as the player leaves a results screen
-  (Replay, Next, Levels), and only when `Breaks.due` agrees: the third
-  results or later, every second one at most, 3 minutes after any
-  full-screen ad (rewarded too), 2 minutes after launch. Never waited for:
-  none loaded, the game goes on. Off under a debug launch (the emulator
+  shown only by `Ads.atBreak` at the game's breaks: leaving a results
+  screen (Replay, Next, Levels) and the lose screen's Restart and Quit.
+  `Breaks.due` decides: the second break or later, 90 s after any
+  full-screen ad (rewarded too), 60 s after launch. Never waited for: none
+  loaded, the game goes on. Off under a debug launch (the emulator
   workflow) and under Robolectric.
 - **Orbs and coins.** `OrbSkin` and `Coins` (Campaign.kt, plain Kotlin,
   tested in CampaignTest); `Progress.orb/owns/buy/select` and the `coins`

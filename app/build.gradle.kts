@@ -17,7 +17,7 @@ val keystoreProps = Properties().apply {
 val ADMOB_TEST_APP = "ca-app-pub-3940256099942544~3347511713"
 val ADMOB_TEST_REWARDED = "ca-app-pub-3940256099942544/5224354917"
 val ADMOB_TEST_INTERSTITIAL = "ca-app-pub-3940256099942544/1033173712"
-/** Hopsody's own AdMob app, its rewarded unit (Try again) and interstitial (between levels), for release builds. Not secret: they are in the APK. */
+/** Hopsody's own AdMob app, its rewarded unit (Try again, 2x coins, free coins) and interstitial (at breaks), for release builds. Not secret: they are in the APK. */
 val ADMOB_APP = "ca-app-pub-9121922395304175~8852224517"
 val ADMOB_REWARDED = "ca-app-pub-9121922395304175/7780597605"
 val ADMOB_INTERSTITIAL = "ca-app-pub-9121922395304175/6500139673"
@@ -33,8 +33,8 @@ android {
         applicationId = "app.devbangs.media"
         minSdk = 24
         targetSdk = 36
-        versionCode = 46
-        versionName = "8.5.0"
+        versionCode = 47
+        versionName = "8.5.1"
 
         // The online levels' Supabase project (Online.kt): its URL and its
         // publishable key, from the environment (the repository's secrets in

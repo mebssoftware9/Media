@@ -210,10 +210,10 @@ private fun GameApp(launch: DebugLaunch?, updates: Updates? = null) {
         }
         is Screen.Results -> {
             BackHandler { tab(Tab.LEVELS) }
-            // Leaving the results is the break between levels: now and then an interstitial (Ads.betweenLevels).
+            // Leaving the results is a break: now and then an interstitial (Ads.atBreak).
             fun onward(go: () -> Unit) {
                 val a = context.activity()
-                if (a == null || Ads.showing) go() else Ads.betweenLevels(a, go)
+                if (a == null) go() else Ads.atBreak(a, go)
             }
             ResultsScreen(
                 outcome = s.outcome,

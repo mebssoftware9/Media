@@ -35,6 +35,10 @@ import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -212,10 +216,12 @@ private fun Rewards(r: Reward, k: Float) {
     }
 }
 
-/** The coins the run earned, and the next orb they go towards. */
+/** The coins the run earned, the next orb they go towards, and a video for as many again. */
 @Composable
 private fun CoinsLine(r: Reward, k: Float) {
-    val progress = Progress.get(androidx.compose.ui.platform.LocalContext.current)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val progress = Progress.get(context)
+    var doubled by remember { mutableStateOf(false) }
     val p = progress.profile
     val next = OrbSkin.entries.firstOrNull { !progress.owns(it) && p.level >= it.minLevel }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -228,7 +234,17 @@ private fun CoinsLine(r: Reward, k: Float) {
                 style = Type.Small.copy(color = Ink.Faint, fontSize = 12.sp), maxLines = 1
             )
         }
-        Text("+${(r.coins * k).toInt()}", style = Type.Strong.copy(color = Color(0xFFFFE6A8), fontWeight = FontWeight(900)))
+        Text("+${((if (doubled) 2 else 1) * r.coins * k).toInt()}", style = Type.Strong.copy(color = Color(0xFFFFE6A8), fontWeight = FontWeight(900)))
+    }
+    // Once the count is in: a rewarded video for the same coins again, if one is ready.
+    if (!doubled && k >= 0.99f && Ads.offerable) {
+        GlowButton(
+            "Watch video: 2× coins", Modifier.fillMaxWidth(), icon = Icons.Rounded.OndemandVideo, height = 50.dp,
+            colors = listOf(Color(0xFFE09A1F), Color(0xFFFF8A3D), Color(0xFFFF4FD8)), sound = Sound.TAP
+        ) {
+            val a = context.activity() ?: return@GlowButton
+            Ads.show(a) { if (it == Ads.Result.EARNED && !doubled) { progress.addCoins(r.coins); doubled = true; Sfx.play(Sound.STAR) } }
+        }
     }
 }
 

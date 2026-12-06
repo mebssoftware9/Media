@@ -174,6 +174,30 @@ class Progress private constructor(context: Context) : Records {
         return true
     }
 
+    /** Coins given outside a run: a doubled reward or a coin video. */
+    fun addCoins(n: Int) {
+        if (n <= 0) return
+        prefs.edit().putInt("coins", profile.coins + n).commit()
+        profile = loadProfile()
+        version++
+    }
+
+    /** Coin videos left today in the orb shop. */
+    fun coinVideosLeft(): Int {
+        @Suppress("UNUSED_VARIABLE") val follow = version
+        val used = if (prefs.getLong("coinVideoDay", -1L) == today()) prefs.getInt("coinVideos", 0) else 0
+        return (Coins.ADS_PER_DAY - used).coerceAtLeast(0)
+    }
+
+    /** A coin video watched to its reward: its coins, one fewer left today. */
+    fun coinVideoWatched() {
+        val day = today()
+        val used = if (prefs.getLong("coinVideoDay", -1L) == day) prefs.getInt("coinVideos", 0) else 0
+        prefs.edit().putLong("coinVideoDay", day).putInt("coinVideos", used + 1).putInt("coins", profile.coins + Coins.PER_AD).commit()
+        profile = loadProfile()
+        version++
+    }
+
     fun select(s: OrbSkin) {
         if (!owns(s) || orb == s) return
         prefs.edit().putString("orb", s.name).apply()

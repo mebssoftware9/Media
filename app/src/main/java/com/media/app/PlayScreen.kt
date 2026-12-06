@@ -198,6 +198,11 @@ private fun BoardView(
     loseAtMs: Float
 ) {
     val context = LocalContext.current
+    /** A break after a fall: an interstitial if one is due (Ads.atBreak), then [go]. */
+    fun atBreak(go: () -> Unit) {
+        val a = context.activity()
+        if (a == null) go() else Ads.atBreak(a, go)
+    }
     val view = LocalView.current
     val progress = remember { Progress.get(context) }
     val settings = remember { progress.settings }
@@ -408,8 +413,9 @@ private fun BoardView(
                 level, diff, run.lostAtMs, times,
                 initial = points.indexOf(hopper.takeUpDefault(points, run.lostAtMs)),
                 onTryAgain = { takeUp(points[it]) },
-                onRestart = { audio.pause(); onRestart() },
-                onQuit = onQuit
+                // After a fall, Restart and Quit are a break: now and then an interstitial first.
+                onRestart = { audio.pause(); atBreak { onRestart() } },
+                onQuit = { atBreak(onQuit) }
             )
         }
         if (countdown > 0) {

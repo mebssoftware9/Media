@@ -139,12 +139,14 @@ class CampaignTest {
     @Test
     fun breaks() {
         val m = 60_000L
-        // A new player sees none; then at most every second level, three minutes after any full-screen ad.
-        assertFalse(Breaks.due(2, 2, 10 * m, 10 * m))
-        assertTrue(Breaks.due(3, 2, 3 * m, 10 * m))
-        assertFalse(Breaks.due(9, 1, 10 * m, 10 * m))
-        assertFalse(Breaks.due(9, 4, 2 * m, 10 * m))
-        // Not in the app's first two minutes.
-        assertFalse(Breaks.due(9, 4, 10 * m, m))
+        val s = 1_000L
+        // Not at a new player's first break; after that at most one every 90 s of any full-screen ad.
+        assertFalse(Breaks.due(1, 1, 10 * m, 10 * m))
+        assertTrue(Breaks.due(2, 1, 90 * s, 10 * m))
+        assertFalse(Breaks.due(9, 3, 89 * s, 10 * m))
+        // Not in the app's first minute.
+        assertFalse(Breaks.due(9, 3, 10 * m, 59 * s))
+        // A coin video pays a fair share of an orb, and not without limit.
+        assertTrue(Coins.PER_AD * Coins.ADS_PER_DAY < OrbSkin.GALAXY.price)
     }
 }

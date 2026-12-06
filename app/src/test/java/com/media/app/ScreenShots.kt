@@ -50,6 +50,7 @@ class ScreenShots {
         // for the whole run, and a test that finishes a level must not open
         // Level 02 on the screens drawn after it.
         Progress::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
+        Ads.pretendOff()
         // The menus' world pictures, as the app makes them at start.
         WorldArt.warm(context)
     }
@@ -267,6 +268,22 @@ class ScreenShots {
         val p = Progress.get(context)
         for (s in listOf(OrbSkin.SATURN, OrbSkin.FROST, OrbSkin.DISCO)) check(p.buy(s)) { "could not buy $s" }
         shot("24-orbs-owned", 1200) { OrbsScreen(onBack = {}) }
+    }
+
+    /** The rewarded placements: 2x coins on Results, free coins in the orb shop. */
+    @Test fun resultsVideo() {
+        val l = level()
+        val c = l.charts.getValue(Difficulty.NORMAL)
+        val run = played(l, Difficulty.NORMAL, c.lastMs + 2000f, 60).run
+        run.finish()
+        val reward = Progress.get(context).record(1, run, Difficulty.NORMAL, completed = true)
+        Ads.pretendReady()
+        shot("28-results-video", 4000) { ResultsScreen(Outcome(l, Difficulty.NORMAL, run, reward), {}, {}, {}) }
+    }
+
+    @Test fun orbsVideo() {
+        Ads.pretendReady()
+        shot("29-orbs-video", 1200) { OrbsScreen(onBack = {}) }
     }
 
     @Test fun saturnPlay() { val l = level(1); shot("25-orb-saturn") { BoardAt(l, Difficulty.NORMAL, played(l, Difficulty.NORMAL, 52000f, 40), 52000f, orb = OrbSkin.SATURN) } }

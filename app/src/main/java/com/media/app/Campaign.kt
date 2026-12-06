@@ -288,6 +288,10 @@ object Coins {
     /** An achievement unlocked. */
     const val ACHIEVEMENT = 50
 
+    /** A rewarded video in the orb shop: this many coins, this many times a day. */
+    const val PER_AD = 40
+    const val ADS_PER_DAY = 5
+
     /** What a player starts with: 100, and 25 for each star earned before coins came in. */
     fun welcome(starsSoFar: Int): Int = 100 + 25 * starsSoFar
 
@@ -302,20 +306,23 @@ object Coins {
 // ---------------------------------------------------------- ad breaks -----
 
 /**
- * When an interstitial may come between levels (leaving the results): never
- * to a new player, never often, never soon after another full-screen ad or
- * the app opening. Pure, so the rules are tested on the JVM.
+ * When an interstitial may come at a break: leaving a results screen, or
+ * restarting or quitting after a fall. Never to a brand-new player (not at
+ * the first break), never twice inside [GAP_MS] of any full-screen ad
+ * (a rewarded one included), never in the app's first [SETTLE_MS]. A level
+ * runs two to three minutes, so this is about one a level. Pure, so the
+ * rules are tested on the JVM.
  */
 object Breaks {
-    /** Not before the player has left this many results screens. */
-    const val FIRST_AFTER = 3
-    /** Results left since the last interstitial, at least. */
-    const val EVERY = 2
+    /** Not before the player's second break. */
+    const val FIRST_AFTER = 2
+    /** Breaks since the last interstitial, at least. */
+    const val EVERY = 1
     /** Since the last full-screen ad, interstitial or rewarded. */
-    const val GAP_MS = 180_000L
+    const val GAP_MS = 90_000L
     /** Since the app opened. */
-    const val SETTLE_MS = 120_000L
+    const val SETTLE_MS = 60_000L
 
-    fun due(resultsLeft: Int, sinceLastBreak: Int, msSinceLastAd: Long, msSinceStart: Long): Boolean =
-        resultsLeft >= FIRST_AFTER && sinceLastBreak >= EVERY && msSinceLastAd >= GAP_MS && msSinceStart >= SETTLE_MS
+    fun due(breaks: Int, sinceLastBreak: Int, msSinceLastAd: Long, msSinceStart: Long): Boolean =
+        breaks >= FIRST_AFTER && sinceLastBreak >= EVERY && msSinceLastAd >= GAP_MS && msSinceStart >= SETTLE_MS
 }

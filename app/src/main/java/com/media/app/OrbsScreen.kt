@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.OndemandVideo
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,8 +60,8 @@ import kotlin.math.exp
 //  ORBS - the collection: every orb, what it costs, and the one in play
 //
 //  Orbs are bought with coins, and coins are earned by playing: finishing
-//  songs, stars, the day's challenges and achievements. Nothing here costs
-//  real money.
+//  songs, stars, the day's challenges and achievements, or by choosing to
+//  watch a short video (a few a day). Nothing here costs real money.
 // ============================================================================
 
 /** A coin: gold, rimmed, with an orb's ring stamped in it. */
@@ -131,7 +132,11 @@ fun OrbsScreen(onBack: () -> Unit) {
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                 Showcase(focus, progress) { focus = it }
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(14.dp))
+                if (Ads.enabled) {
+                    FreeCoins(progress)
+                    Spacer(Modifier.height(14.dp))
+                }
                 for (row in OrbSkin.entries.chunked(2)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         for (s in row) OrbCard(s, progress, s == focus, Modifier.weight(1f)) { focus = s }
@@ -141,10 +146,39 @@ fun OrbsScreen(onBack: () -> Unit) {
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Earn coins by finishing songs, earning stars, the day's challenges and achievements. Every orb is earned in play; none costs money.",
+                    "Earn coins by finishing songs, earning stars, the day's challenges and achievements, or with a short video. Every orb is earned in the game; none costs money.",
                     style = Type.Small.copy(color = Ink.Faint), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
                 )
                 Spacer(Modifier.height(20.dp))
+            }
+        }
+    }
+}
+
+/** A rewarded video for coins, Coins.ADS_PER_DAY times a day. */
+@Composable
+private fun FreeCoins(progress: Progress) {
+    val context = LocalContext.current
+    val left = progress.coinVideosLeft()
+    Panel(Modifier.fillMaxWidth(), accent = Ink.Gold, padding = 14.dp, corner = 20.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CoinIcon(34.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("+${Coins.PER_AD} free coins", style = Type.Strong)
+                Text(
+                    if (left > 0) "Short video · $left left today" else "All used today. More tomorrow",
+                    style = Type.Small.copy(color = Ink.Dim, fontSize = 12.sp), maxLines = 2
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            GlowButton(
+                when { left == 0 -> "Done"; Ads.offerable -> "Watch"; else -> "Loading" },
+                icon = Icons.Rounded.OndemandVideo, height = 44.dp, enabled = left > 0 && Ads.offerable,
+                colors = listOf(Color(0xFFE09A1F), Color(0xFFFF8A3D), Color(0xFFFF4FD8))
+            ) {
+                val a = context.activity() ?: return@GlowButton
+                Ads.show(a) { if (it == Ads.Result.EARNED) { progress.coinVideoWatched(); Sfx.play(Sound.STAR) } }
             }
         }
     }
