@@ -19,6 +19,9 @@ import kotlin.math.min
 //  LIGHT is how alive the arena is: playing well lights it, misses dim it.
 //  It never ends a run; every run plays to the end and the results.
 //
+//  In the hop (Hop.kt) the orb comes down on the beat by itself: a note is
+//  judged by where it lands (land), not when, so a hop run keeps no timing.
+//
 //  Pure Kotlin, no Android.
 // ============================================================================
 
@@ -183,6 +186,31 @@ class Run(val chart: Chart, val diff: Difficulty) {
         while (paceNext < PACE_POINTS) pace[paceNext++] = score
     }
 
+    /**
+     * Hop: the orb comes down on note [idx] at [atMs], judged [j] by how near
+     * the middle of its tile it landed. A slab (a hold) is ridden from here.
+     */
+    fun land(idx: Int, j: Judgement, atMs: Float) {
+        if (results[idx] != null) return
+        judge(idx, j, 0f, atMs, timed = false)
+        val n = notes[idx]
+        if (j != Judgement.MISS && n.hold) {
+            holdState[idx] = 1
+            holding[n.lane] = idx
+            holdTickMs[n.lane] = n.timeMs
+        }
+    }
+
+    /** Hop: the orb leaves the slab of note [idx] at [atMs]: complete if near its end. */
+    fun leave(idx: Int, atMs: Float) {
+        val lane = notes[idx].lane
+        if (holding[lane] != idx) return
+        release(lane, atMs)
+    }
+
+    /** 0..1: the judged notes' worth over the whole chart. It ends as [finalAccuracy]: the stars fill along it. */
+    val earned: Float get() = if (total == 0) 0f else valueSum / total
+
     /** Is lane [lane] holding a note right now? */
     fun holdingNote(lane: Int): Int = holding[lane]
 
@@ -194,7 +222,7 @@ class Run(val chart: Chart, val diff: Difficulty) {
         onEvent?.invoke(HitEvent(lane, Judgement.PERFECT, 0f, notes[idx].voice, true))
     }
 
-    private fun judge(idx: Int, j: Judgement, offset: Float, nowMs: Float) {
+    private fun judge(idx: Int, j: Judgement, offset: Float, nowMs: Float, timed: Boolean = true) {
         results[idx] = j
         counts[j.ordinal]++
         valueSum += j.value
@@ -206,8 +234,10 @@ class Run(val chart: Chart, val diff: Difficulty) {
         } else {
             combo++
             if (combo > maxCombo) maxCombo = combo
-            offsets[offsetCount++] = offset
-            if (j != Judgement.PERFECT) { if (offset < 0f) early++ else late++ }
+            if (timed) {
+                offsets[offsetCount++] = offset
+                if (j != Judgement.PERFECT) { if (offset < 0f) early++ else late++ }
+            }
             light = min(1f, light + when (j) { Judgement.PERFECT -> 0.025f; Judgement.GREAT -> 0.018f; else -> 0.008f })
             addPoints(j.points, nowMs)
         }

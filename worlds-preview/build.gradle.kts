@@ -26,6 +26,7 @@ sourceSets {
         kotlin.include(
             "com/media/app/Chart.kt",
             "com/media/app/Run.kt",
+            "com/media/app/Hop.kt",
             "com/media/app/LevelData.kt",
             "com/media/app/Campaign.kt",
             // Tooling only: the chart tool's ears.
