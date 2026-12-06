@@ -296,7 +296,7 @@ fun LevelScreen(level: CampaignLevel, onPlay: (Difficulty) -> Unit, onBack: () -
                 Spacer(Modifier.height(14.dp))
                 val chart = loaded?.charts?.get(diff)
                 // The path the chart makes: its tiles, slabs to ride, twin tiles side by side.
-                val pads = remember(chart, diff) { chart?.let { HopPath.of(it, diff).pads } }
+                val pads = remember(chart, diff) { loaded?.charts?.let { HopPath.of(it, diff).pads } }
                 Row {
                     Fact("Tiles", pads?.size?.toString() ?: "—", Modifier.weight(1f))
                     Fact("Slabs", pads?.count { it.slab }?.toString() ?: "—", Modifier.weight(1f))

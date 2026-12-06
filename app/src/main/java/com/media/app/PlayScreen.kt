@@ -198,7 +198,7 @@ private fun BoardView(
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer(cacheSize = 64)
     // The level's chart as a path of tiles; the run scores the tiles.
-    val path = remember { HopPath.of(level.charts.getValue(diff), diff) }
+    val path = remember { HopPath.of(level.charts, diff) }
     val chart = path.chart
     val run = remember { Run(chart, diff) }
     val hopper = remember { Hopper(path, run, diff) }

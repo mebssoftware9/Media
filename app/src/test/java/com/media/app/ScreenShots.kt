@@ -82,7 +82,7 @@ class ScreenShots {
 
     /** Level [l] on [d], hopped to [untilMs]: every [missEvery]th tile missed, the rest a little off its middle. */
     private fun played(l: LoadedLevel, d: Difficulty, untilMs: Float, missEvery: Int = 17): Hopper {
-        val path = HopPath.of(l.charts.getValue(d), d)
+        val path = HopPath.of(l.charts, d)
         val hop = Hopper(path, Run(path.chart, d), d)
         val rnd = java.util.Random(4)
         var t = -4000f

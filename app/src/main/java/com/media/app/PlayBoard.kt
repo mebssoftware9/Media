@@ -324,6 +324,8 @@ class Board(
         val idx = if (bi >= 0) bi else floor((now - firstBeat) / beat).toInt()
         signal.beat = if (now >= countStartMs) exp(-max(0f, since) / 150f) else 0f
         signal.bar = if (Math.floorMod(idx - level.downbeatIndex, 4) == 0) signal.beat else 0f
+        // The kick, as the world feels it: each beat, as hard as the bass behind it.
+        pump = signal.beat * (0.3f + 0.7f * min(1f, signal.low * 1.4f))
         signal.beatPos = (now - firstBeat) / beat
         signal.light = run.light
         signal.tier = run.combo.let { c -> var n = 0; for (m in Milestones.combos) if (c >= m) n++; n }
@@ -356,6 +358,9 @@ class Board(
         }
     }
 
+    /** 0..1, each beat: the camera's pump and the horizon's flare, as strong as the bass. */
+    private var pump = 0f
+
     /** 0..1: how far the world has drawn back into view. */
     private fun opened(now: Float) = smooth(((now - openFrom) / (countStartMs - openFrom)).coerceIn(0f, 1f))
 
@@ -375,11 +380,15 @@ class Board(
         val shx = if (sh > 0.1f) sin(t * 63f) * sh else 0f
         val shy = if (sh > 0.1f) cos(t * 51f) * sh else 0f
         val zoom = 1.14f - 0.14f * open
-        withTransform({ translate(shx, shy); scale(zoom, zoom, Offset(vx, hy)) }) {
+        // On each kick the whole scene pumps towards the player.
+        val kick = 1f + (if (calm) 0.004f else 0.014f) * pump + (if (calm) 0f else 0.006f) * signal.bar
+        withTransform({ translate(shx, shy); scale(zoom * kick, zoom * kick, Offset(vx, hy)) }) {
             drawWorld(this, now)
         }
+        // A bar's first beat lights the sky, as loud as the bass.
+        if (!calm && signal.bar > 0.02f) drawRect(look.glow, alpha = 0.08f * signal.bar * min(1f, signal.low * 1.5f) * signal.reveal, blendMode = BlendMode.Plus)
         if (open < 1f) drawRect(Color(0xFF02010A), alpha = 0.7f * (1f - open))
-        withTransform({ translate(shx, shy); rotate(roll, Offset(vx, planeY)) }) {
+        withTransform({ translate(shx, shy); scale(kick, kick, Offset(vx, hy)); rotate(roll, Offset(vx, planeY)) }) {
             drawRoad(this, now, (0.25f + 0.75f * open))
         }
         drawSparks(this)
@@ -401,8 +410,9 @@ class Board(
         drawBeams(this)
         if (a != null) {
             layer(a.far, WorldArt.FAR_TOP, -ox * 0.008f * w, 0f)
+            drawHorizonFlare(this)
             layer(a.clouds, WorldArt.CLOUDS_TOP, -ox * 0.011f * w, sin(t * 0.35f) * dp(2f))
-            layer(a.sides, WorldArt.SIDES_TOP, -ox * 0.013f * w, -signal.beat * dp(3f) * (if (calm) 0.3f else 1f) + sin(t * 0.6f) * dp(3f))
+            layer(a.sides, WorldArt.SIDES_TOP, -ox * 0.013f * w, -pump * dp(7f) * (if (calm) 0.3f else 1f) + sin(t * 0.6f) * dp(3f))
         }
         drawMotes(this)
         drawMusicNotes(this)
@@ -513,9 +523,16 @@ class Board(
     }
 
     /** Light from below the horizon, striking on the bars; more as the combo climbs. */
+    /** Light along the horizon, behind the clouds: it flares with every kick. */
+    private fun drawHorizonFlare(ds: DrawScope) {
+        val a = signal.reveal * (if (calm) 0.5f else 1f)
+        glows.draw(ds, vx, hy + dp(6f), w * 0.8f, h * 0.07f, look.glow.toArgbInt(), (0.12f + 0.55f * pump) * a)
+        glows.draw(ds, vx, hy + dp(4f), w * 0.5f, h * 0.022f, Color.White.toArgbInt(), (0.05f + 0.4f * pump) * a)
+    }
+
     private fun drawBeams(ds: DrawScope): Unit = with(ds) {
         val n = if (signal.tier >= 3) 8 else 5
-        val L = (0.08f + 0.3f * signal.bar + 0.06f * signal.tier + (if (signal.burstAge < 0.6f) 0.3f * (1f - signal.burstAge / 0.6f) else 0f)) *
+        val L = (0.08f + 0.3f * signal.bar + 0.12f * pump + 0.06f * signal.tier + (if (signal.burstAge < 0.6f) 0.3f * (1f - signal.burstAge / 0.6f) else 0f)) *
             signal.reveal * (if (calm) 0.5f else 1f)
         if (L < 0.01f) return
         for (i in 0 until n) {
@@ -628,7 +645,7 @@ class Board(
         // A tile missed sinks away; the one landed on flashes.
         val sink = if (missed && since > 0f) -(since / 500f).pow(1.6f) * 1.2f else 0f
         val flash = if (res != null && !missed && since >= 0f) max(0f, 1f - since / 260f) else 0f
-        val pulse = if (res == null) signal.beat * 0.35f else 0f
+        val pulse = if (res == null) signal.beat * 0.5f else 0f
         val isNext = p.index == hopper.next
         for (k in 0..(if (p.twin >= 0) 1 else 0)) {
             val col = if (k == 0) p.column else p.twin

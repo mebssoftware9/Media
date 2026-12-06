@@ -8,21 +8,19 @@ import kotlin.math.abs
 import kotlin.math.max
 
 /**
- * The hop, on every bundled chart: tiles on the music, slabs that can be
- * left, jumps a thumb can make, and the orb played perfectly, standing
- * still, and a little off.
+ * The hop, on every bundled level and difficulty: a tile on every beat the
+ * music can be heard on, slabs ridden in whole beats, jumps a thumb can make,
+ * and the orb played perfectly, standing still, and a little off.
  */
 class HopTest {
     private val root = File(System.getProperty("levels.dir") ?: "../app/src/main/assets/levels")
 
-    private fun each(f: (String, Difficulty, Chart, HopPath) -> Unit) {
+    private fun each(f: (String, Difficulty, Map<Difficulty, Chart>, HopPath) -> Unit) {
         for (folder in listOf("level-01", "level-02")) {
             val dir = File(root, folder)
             val level = LevelManifest.parse(File(dir, "level.json").readText())
-            for ((d, file) in level.charts) {
-                val chart = ChartFile.parse(File(dir, file.path).readText(), level)
-                f("$folder ${d.label}", d, chart, HopPath.of(chart, d))
-            }
+            val charts = level.charts.mapValues { (_, file) -> ChartFile.parse(File(dir, file.path).readText(), level) }
+            for (d in Difficulty.entries) f("$folder ${d.label}", d, charts, HopPath.of(charts, d))
         }
     }
 
@@ -43,28 +41,51 @@ class HopTest {
     }
 
     @Test
-    fun pathsFollowTheMusic() = each { name, d, chart, path ->
+    fun tilesComeDownOnTheBeat() = each { name, d, charts, path ->
         val pads = path.pads
-        val times = chart.notes.map { it.timeMs }.toSet()
-        val moments = chart.notes.map { it.timeMs }.distinct().size
-        println("$name: ${pads.size} tiles of $moments moments, ${pads.count { it.slab }} slabs, ${pads.count { it.twin >= 0 }} twins")
-        assertTrue("$name: tiles", pads.size > 100)
-        assertTrue("$name: keeps most of the music (${pads.size}/$moments)", pads.size >= moments * 0.85f)
+        val chart = charts.getValue(d)
+        val grid = Grid(chart.beatsMs)
+        fun off(t: Float) = grid.at(t).let { abs(it - Math.round(it)) }
+        val noteTimes = chart.notes.map { it.timeMs }.toSet()
+        val eighths = pads.count { off(it.timeMs) >= HopPath.ON_BEAT }
+        println("$name: ${pads.size} tiles, ${pads.count { it.slab }} slabs, ${pads.count { it.twin >= 0 }} twins, $eighths eighths")
+        assertTrue("$name: tiles", pads.size > 200)
         assertEquals("$name: one note per tile", pads.size, path.chart.notes.size)
         for ((i, p) in pads.withIndex()) {
             assertEquals(i, p.index)
-            assertTrue("$name: tile $i at ${p.timeMs} is on a note", p.timeMs in times)
             assertTrue("$name: column", p.column in 0..3)
             if (p.twin >= 0) assertEquals("$name: twin beside its tile", 1, abs(p.twin - p.column))
-            if (p.slab) assertTrue("$name: slab $i long enough", p.endMs - p.timeMs >= HopPath.MIN_SLAB_MS)
+            if (off(p.timeMs) >= HopPath.ON_BEAT) {
+                assertEquals("$name: tile $i at ${p.timeMs} off the beat", Difficulty.HARD, d)
+                assertTrue("$name: an eighth on one of the chart's notes", p.timeMs in noteTimes)
+            }
+            if (p.slab) {
+                assertTrue("$name: slab $i long enough", p.endMs - p.timeMs >= HopPath.MIN_SLAB_MS)
+                assertTrue("$name: slab $i left on a beat", off(p.endMs) < 0.01f)
+            }
         }
+        // Steady: never more than two beats between leaving one tile and coming down on the next.
         for ((a, b) in pads.zipWithNext()) {
-            assertTrue("$name: ${a.timeMs} then ${b.timeMs}", b.timeMs - a.timeMs >= HopPath.MIN_GAP_MS)
-            if (a.slab) assertTrue("$name: slab at ${a.timeMs} leaves time", b.timeMs - a.endMs >= HopPath.SLAB_LEAVE_MS - 0.5f)
-            val gap = b.timeMs - a.endMs
-            val reach = max(1, (HopPath.columnsPerSecond(d) * gap / 1000f).toInt())
-            assertTrue("$name: jump at ${b.timeMs} of ${abs(b.column - a.column)} in $gap ms", abs(b.column - a.column) <= reach)
+            assertTrue("$name: ${a.endMs} then ${b.timeMs}", b.timeMs - a.endMs >= HopPath.MIN_GAP_MS)
+            val beats = grid.at(b.timeMs) - grid.at(a.endMs)
+            assertTrue("$name: ${"%.2f".format(beats)} beats from ${a.endMs} to ${b.timeMs}", beats <= 2f + HopPath.ON_BEAT)
+            val jump = abs(b.column - a.column)
+            val most = when (d) {
+                Difficulty.EASY -> 1
+                Difficulty.NORMAL -> 2
+                Difficulty.HARD -> max(1, (HopPath.columnsPerSecond(d) * (b.timeMs - a.endMs) / 1000f).toInt())
+            }
+            assertTrue("$name: jump at ${b.timeMs} of $jump", jump <= most)
         }
+        // Every beat the music can be heard on (a Hard note on it) is a landing, unless a slab is being ridden over it.
+        val heard = charts.getValue(Difficulty.HARD).notes.map { grid.at(it.timeMs) }.filter { abs(it - Math.round(it)) < HopPath.ON_BEAT }
+            .map { Math.round(it) }.toSortedSet()
+        val landed = pads.map { Math.round(grid.at(it.timeMs)) }.toSet()
+        val from = Math.round(grid.at(pads.first().timeMs)); val to = Math.round(grid.at(pads.last().endMs))
+        val due = heard.filter { r -> r in from..to && pads.none { it.slab && grid.at(it.timeMs) < r - 0.5f && grid.at(it.endMs) > r - 0.5f } }
+        val caught = due.count { it in landed }
+        println("$name: ${caught} of ${due.size} heard beats are landings")
+        assertTrue("$name: heard beats landed ($caught/${due.size})", caught >= due.size * 0.98f)
     }
 
     /**
