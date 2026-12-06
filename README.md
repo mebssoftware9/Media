@@ -1,43 +1,51 @@
 # Hopsody
 
-**A music campaign. Every level is a world and a performance.**
+**Hop to the beat through living worlds.**
 
-Hopsody (formerly Via) is a rhythm game built level by level. Each level is an
-original track with its own hand-authored charts and its own arena that
-plays with the music and with you. Level 01, **Deep Impact**, ships inside
-the game and plays offline from the first launch; the next levels arrive as
-downloads.
+Hopsody (formerly Via) is a rhythm game built level by level. An orb hops
+down a path of neon tiles, and every tile comes down on a note of the
+song: land on each one, ride the long ones. Each level is an original track
+with its own hand-authored charts and its own painted world. Levels 01,
+**Deep Impact**, and 02, **Void**, ship inside the game and play offline
+from the first launch; the next levels arrive as downloads.
 
 ---
 
 ## How it plays
 
-- **Four lanes, four colours.** Lane 1 electric blue, 2 violet, 3 amber,
-  4 cyan: the lane, its notes and its target on the line, always. Tap a
-  note as it crosses the line, hit both notes of a double together, hold
-  the long ones to the end. Lanes 1-2 are the left thumb, 3-4 the right.
-- **Judging** (the blueprint's): Perfect within 40 ms (1,000 points),
-  Great 80 (700), Good 120 (400), anything else a Miss. Easy gives a
-  quarter more room. A tap that finds no note costs nothing. Holds are
-  judged on the press and score while held; letting go early only stops
-  their points.
+- **The hop.** The orb lands on a tile on every note, by itself: every
+  landing is on the music. The player steers it across, four columns wide,
+  with a finger dragged anywhere on the screen. Two notes at once are two
+  tiles side by side: either counts. A long note is a slab the orb rides
+  to its end; slipping off it ends the ride.
+- **Judging** by how near the tile's middle the orb comes down: Perfect
+  within 0.17 of a tile (1,000 points), Great 0.30 (700), Good 0.50 (400),
+  off the tile a Miss: the tile cracks and sinks and the orb dives under
+  the path, back up for the next one. Easy gives a fifth more room.
+  Nothing ends a run.
+- **The path** comes from the level's chart (`Hop.kt`): one tile per
+  moment, none closer than 110 ms, a slab ending in time to leave it, and no
+  jump across more columns than a thumb can make in the time it has (5, 7
+  and 9 columns a second on Easy, Normal and Hard).
 - **Combo.** Milestones at 10, 25, 50, 100, 200, 500 and 1,000 each raise
-  the multiplier (up to x2) and the stage: a burst at the targets, the
-  line pulsing, the arena waking, its lights intensifying, then gold.
-- **Stars** from accuracy: 95% three, 85% two, 70% one. Every run plays to
-  the end and the results; there is no failing out.
-- **The arena** answers the actual track: its equalizer arch is the song's
-  bass, mids and highs, its beams strike on the beat, its floor rolls a
-  beat at a time. Playing well lights it; misses dim it. The level opens
-  almost dark, the lanes light one by one, the count runs on the song's
-  beat, and the last note sets off the stage's impact before the results.
+  the multiplier (up to x2), and the world answers: beams, the orb's heart.
+- **Stars** from accuracy: 95% three, 85% two, 70% one. The HUD's star bar
+  fills with the run as it goes.
+- **The worlds** are painted (`tools/make_worlds.py`): a night sky with its
+  moon, the world's centrepiece on the horizon (Deep Impact's giant record,
+  its rim the song's levels; Void's portal), a skyline or crystal peaks, a
+  sea of clouds, floating islands with glowing trees. They move with the
+  music: islands bob on the beat, beams strike on the bars, stars glint,
+  music notes float up, light streams past. The level opens dark and close,
+  the world draws back, the orb bounces on its platform through the count
+  (3 2 1 GO on the song's beat), and the last tile sets off the impact.
 
 ## The campaign
 
 | Level | Name | Unlock |
 | --- | --- | --- |
 | 01 | Deep Impact | In the game, offline |
-| 02 | Void | Complete Level 01 |
+| 02 | Void | In the game; complete Level 01 |
 | 03 | Overload | 2 stars in Level 02 |
 | 04 | Frostline | Complete Level 03 |
 | 05 | Aftershock | 3 stars in any level |
@@ -47,6 +55,11 @@ a day from: 90% accuracy, a 100 combo, no misses, 50 Perfects, a Hard
 clear), achievements (First Impact, Rhythm Starter, Precision, Unbroken,
 Combo Hunter, Perfectionist, Music Explorer), player level and XP, and a
 daily streak that forgives one missed day a week.
+
+Levels after 02 come from the game's Supabase project (`Online.kt`): the
+catalogue of published levels, then a level's files on request, each
+checked against its manifest's sha256 before the level can be played.
+`supabase/README.md` is how a level goes online.
 
 ## Level 01: Deep Impact
 
@@ -132,21 +145,27 @@ target 36. Application id `app.devbangs.media`, namespace `com.media.app`.
 | --- | --- |
 | `Campaign.kt` | Levels, worlds, unlocks, stars, challenges, achievements, XP |
 | `LevelData.kt` | Reads a level's manifest, charts and bands |
-| `Levels.kt` | Finds a level's files (bundled assets today) |
+| `Levels.kt` | Finds a level's files: the app's assets, or a download |
+| `Online.kt` | The online catalogue and checked downloads |
 | `Chart.kt`, `Run.kt` | Notes; judging, score, combo, milestones |
+| `Hop.kt` | The path a chart makes, the orb's landings and its flight |
 | `GameAudio.kt` | ExoPlayer and the clock notes are judged against |
 | `Sfx.kt`, `MenuMusic.kt` | The game's sounds; the last level's song under the menus |
-| `Arena.kt` | Each level's world, drawn live, and the art on every card |
-| `PlayBoard.kt`, `PlayScreen.kt` | The lanes and their feedback; the run from preparing to results, HUD and pause |
+| `WorldArt.kt`, `Arena.kt` | The worlds' painted layers and postcards; glow sprites and the song's signal |
+| `PlayBoard.kt`, `PlayScreen.kt` | The world, the path and the orb; the run from preparing to results, drag steering, HUD and pause |
 | `HomeScreen.kt`, `LevelsScreen.kt`, `ResultsScreen.kt`, `HubScreen.kt`, `SettingsScreen.kt` | The other screens, and the tap test |
 | `Progress.kt` | Records, stars, XP, streak, challenges, achievements, settings (on the phone) |
 | `GameTheme.kt`, `Ui.kt` | Colours, type, and the parts every screen is made of |
 
-`Chart.kt`, `Run.kt`, `LevelData.kt` and `Campaign.kt` are plain Kotlin:
-`worlds-preview` compiles them on the JVM. `Level01Test` and `Level02Test`
-read each bundled level exactly as the game does and check its files, its
-timing, its two-thumb playability and its pacing, and play it perfectly and
-badly; `CampaignTest` checks the rules.
+`Chart.kt`, `Run.kt`, `Hop.kt`, `LevelData.kt` and `Campaign.kt` are plain
+Kotlin: `worlds-preview` compiles them on the JVM. `BundledLevelTest` reads
+each bundled level exactly as the game does and checks its files, timing
+and pacing; `HopTest` checks every path follows its music and plays it
+perfectly, a little off and standing still; `CampaignTest` checks the rules.
+
+The worlds are painted with `python3 tools/make_worlds.py [world]` (numpy
+and Pillow) into `app/src/main/assets/worlds/<id>/`, previews in
+`art/worlds/`.
 
 ```bash
 ./gradlew :worlds-preview:test
@@ -161,8 +180,11 @@ Everything builds in GitHub Actions:
   DEX register check.
 - **Game check** (pushes to `claude/**`): the JVM tests; every screen
   rendered with Robolectric; and the game on an Android emulator, Level 01
-  played start to finish by the debug autoplay, kept as screenshots, a GIF
-  and a recording.
+  played start to finish by the debug autoplay and steered by real drags,
+  kept as screenshots, a GIF and a recording.
+- **Supabase check** (pushes touching `supabase/`, by hand, daily): the
+  online project answers, refuses writes, and every published level's files
+  are there and match.
 - **Release** (by hand, a `v*` tag, or `feature/via-free-no-ads`): signed
   APKs and the Play bundle, kept on the run page.
 

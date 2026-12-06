@@ -1,20 +1,25 @@
 # Hopsody — Handoff
 
 Hopsody (Via until 7.1) was a media player until 7.0, then a rhythm game over the phone's own
-music. It is now a music campaign: original levels with authored charts,
-Level 01 "Deep Impact" and Level 02 "Void" bundled. README.md describes the game and maps the
+music. It is now a music campaign played as a hop (8.0): an orb lands on a tile
+on every note and the player steers it across. Original levels with
+authored charts, Level 01 "Deep Impact" and Level 02 "Void" bundled, later
+levels downloaded from Supabase. README.md describes the game and maps the
 code. The design source is the "Immersive Rhythm Game" blueprint.
 
 ## Shape of the app
 
 One activity (`MainActivity.kt`), the blueprint's flow switched by one state
 value: Home / Levels / Hub / Settings (tabs), a level's screen, Play,
-Results, Tap test. No navigation library, no database, no network yet.
+Results, Tap test. No navigation library, no database. The network is
+used for one thing: the online levels (`Online.kt`).
 
 ```
-assets/levels/level-0N ─> Levels ─> LevelData (manifest, charts, bands)
-                                       └─> Chart ─> Run (judging, score)
-GameAudio (ExoPlayer + clock) ─> PlayScreen ─> Board + Arena (drawing) ─> Results
+assets/levels/level-0N ─┐
+filesDir/levels/level-NN (Online) ─> Levels ─> LevelData (manifest, charts, bands)
+                                       └─> Chart ─> HopPath ─> Run (judging, score)
+                                                      └─> Hopper (landings, the orb's flight)
+GameAudio (ExoPlayer + clock) ─> PlayScreen ─> Board (WorldArt + path + orb) ─> Results
 Progress (SharedPreferences "via_campaign"): records, XP, streak, challenges,
 achievements, settings.  Campaign.kt: the rules.
 ```
@@ -35,20 +40,33 @@ achievements, settings.  Campaign.kt: the rules.
   LEVEL_HIT=click LEVEL_BPM=104.5 LEVEL_DOWNBEAT=3 LEVEL_PLAN="opening:0-3,
   build:4-7,groove:8-39,breather:40-47,groove:48-63,advanced:64-79,
   finale:80-88"`. Both levels rebuild byte for byte.
-  Re-run `Level01Test`/`Level02Test` after any change to a chart.
-- **Next levels (Supabase delivery).** The manifest already carries sizes
-  and sha256 for every file. `Levels.kt` is where downloaded levels plug
-  in: fetch into local storage, verify, then read with the same
-  `LevelData` parsers. Needs a Supabase project URL and anon key.
+  Re-run `BundledLevelTest` and `HopTest` after any change to a chart.
+- **Next levels (Supabase delivery).** `supabase/README.md` is the routine:
+  `tools/pack_level.py` checks a level's folder and prints its catalogue
+  row; the files go to the `game-assets` bucket. The app (`Online.kt`) reads
+  the published rows with the publishable key (built in from the secrets
+  `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`; a build without them has no
+  online levels), downloads into `filesDir/levels/level-NN.part`, checks
+  every file's size and sha256, then renames the folder into place. A
+  changed level.json (its sha256 in the row) shows as Update. A level needs
+  a world the game has: a new world needs a game update first.
+- **The hop.** `Hop.kt` (plain Kotlin): `HopPath.of(chart, diff)` makes the
+  path and its own chart for `Run`; `Hopper.step(now)` lands the tiles that
+  are due (before `Run.update`), judged by distance from the tile's middle.
+  `AutoSteer` is the debug autoplay. `HopTest` checks the paths.
+- **The worlds.** `tools/make_worlds.py` paints each world's four layers
+  (sky, far, clouds, sides) on a 1080 x 2400 reference with the horizon at
+  780; `WorldArt` loads them for the board and makes the menus' postcards.
 - **Timing.** Song time comes from `GameAudio`: the frame clock between
   player readings, pulled 10% a frame towards ExoPlayer's position, never
   backwards. Touches are judged at their own event time
-  (`PointerInputChange.uptimeMillis`), minus the player's offset.
+  (`PointerInputChange.uptimeMillis`), minus the player's offset. In the
+  hop, landings happen at the tiles' own times; the offset shifts the clock.
 - **Register limit.** A method over 255 Dalvik registers fails to verify at
   launch (it happened in 4.5). `tools/dex_registers.py` checks every build;
   keep composables small.
-- **Pure Kotlin stays pure.** `Chart.kt`, `Run.kt`, `LevelData.kt` and
-  `Campaign.kt` are compiled by `worlds-preview` on the plain JVM: no
+- **Pure Kotlin stays pure.** `Chart.kt`, `Run.kt`, `Hop.kt`, `LevelData.kt`
+  and `Campaign.kt` are compiled by `worlds-preview` on the plain JVM: no
   Android imports in them.
 - **Debug launches.** A debug build takes `--es screen home|levels|level|
   hub|settings|calibrate|play`, `--ei level 1`, `--es diff easy|normal|hard`,
