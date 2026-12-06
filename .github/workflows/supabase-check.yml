@@ -1,0 +1,28 @@
+# Is the Supabase project ready for the game: the catalogue, its rules, the
+# files bucket and every published level (supabase/check.sh). Uses the
+# repository's two secrets; prints neither.
+name: Supabase check
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - "supabase/**"
+      - ".github/workflows/supabase-check.yml"
+  workflow_dispatch:
+  schedule:
+    # Every morning: a published level whose files went missing shows up here
+    # before players see it. (A Free project paused for idling fails it too.)
+    - cron: "17 6 * * *"
+
+jobs:
+  project:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the project as the game sees it
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: bash supabase/check.sh
