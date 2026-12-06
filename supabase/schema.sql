@@ -1,5 +1,5 @@
 -- ============================================================================
---  VIA - the online campaign, on Supabase
+--  HOPSODY - the online campaign, on Supabase
 --
 --  Run once, in the project's SQL Editor (paste all of it, then Run). It is
 --  safe to run again: nothing is duplicated or lost.

@@ -1,3 +1,4 @@
+import java.util.Base64
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -20,8 +21,23 @@ android {
         applicationId = "app.devbangs.media"
         minSdk = 24
         targetSdk = 36
-        versionCode = 40
-        versionName = "7.1.0"
+        versionCode = 41
+        versionName = "8.0.0"
+
+        // The online levels' Supabase project (Online.kt): its URL and its
+        // publishable key, from the environment (the repository's secrets in
+        // CI). The publishable key only reads what the project makes public,
+        // so it can be in the app; a secret key must never be. Without them
+        // the build has no online levels.
+        val supabaseUrl = (System.getenv("SUPABASE_URL") ?: "").trim().trimEnd('/')
+        val supabaseKey = (System.getenv("SUPABASE_PUBLISHABLE_KEY") ?: "").trim()
+        if (supabaseKey.startsWith("sb_secret_")) throw GradleException("SUPABASE_PUBLISHABLE_KEY holds a secret key: it must be the publishable one (sb_publishable_...)")
+        if (supabaseKey.startsWith("eyJ") && supabaseKey.split('.').getOrNull(1)?.let { String(Base64.getUrlDecoder().decode(it.padEnd((it.length + 3) / 4 * 4, '='))) }?.contains("service_role") == true)
+            throw GradleException("SUPABASE_PUBLISHABLE_KEY is the service_role key: it must be the publishable (or anon) one")
+        val urlOk = Regex("^https://[a-z0-9-]+\\.supabase\\.co$").matches(supabaseUrl)
+        val keyOk = Regex("^[A-Za-z0-9_.-]+$").matches(supabaseKey)
+        buildConfigField("String", "SUPABASE_URL", "\"${if (urlOk && keyOk) supabaseUrl else ""}\"")
+        buildConfigField("String", "SUPABASE_KEY", "\"${if (urlOk && keyOk) supabaseKey else ""}\"")
     }
 
     signingConfigs {

@@ -23,11 +23,11 @@ enum class World(
     /** The deep colour of its sky. */
     val deep: Int
 ) {
-    DEEP_IMPACT("deep-impact", "Deep Impact", "Dark blue futuristic arena", 0xFF2E7BFF.toInt(), 0xFF8B5CFF.toInt(), 0xFF040A22.toInt()),
-    VOID("void", "Void", "Purple cosmic digital space", 0xFF9D5CFF.toInt(), 0xFF4D7CFF.toInt(), 0xFF0D0620.toInt()),
-    OVERLOAD("overload", "Overload", "Amber industrial energy world", 0xFFFFA62B.toInt(), 0xFFFF5A36.toInt(), 0xFF1A0B04.toInt()),
-    FROSTLINE("frostline", "Frostline", "Icy cyan crystalline environment", 0xFF3EE6FF.toInt(), 0xFFA9F3FF.toInt(), 0xFF031820.toInt()),
-    AFTERSHOCK("aftershock", "Aftershock", "Shattered stage after the storm", 0xFFFF4D6D.toInt(), 0xFFFFC857.toInt(), 0xFF1A050B.toInt());
+    DEEP_IMPACT("deep-impact", "Deep Impact", "Neon city under a giant record", 0xFF2E7BFF.toInt(), 0xFF8B5CFF.toInt(), 0xFF040A22.toInt()),
+    VOID("void", "Void", "Crystal peaks round a cosmic portal", 0xFF9D5CFF.toInt(), 0xFF4D7CFF.toInt(), 0xFF0D0620.toInt()),
+    OVERLOAD("overload", "Overload", "Amber skies over the ruins", 0xFFFFA62B.toInt(), 0xFFFF5A36.toInt(), 0xFF1A0B04.toInt()),
+    FROSTLINE("frostline", "Frostline", "Frozen peaks under a cyan moon", 0xFF3EE6FF.toInt(), 0xFFA9F3FF.toInt(), 0xFF031820.toInt()),
+    AFTERSHOCK("aftershock", "Aftershock", "Crimson ruins after the storm", 0xFFFF4D6D.toInt(), 0xFFFFC857.toInt(), 0xFF1A050B.toInt());
 
     companion object {
         /** The world a level's manifest names (its world_id); Deep Impact if it names none we know. */
@@ -48,7 +48,7 @@ class CampaignLevel(
     val title: String,
     val world: World,
     val unlock: Unlock,
-    /** Where its files are in the app's assets; null until it can be downloaded. */
+    /** Where its files are in the app's assets; null for a level that is downloaded (Online.kt). */
     val asset: String?
 ) {
     val code: String get() = "%02d".format(number)
@@ -63,13 +63,47 @@ interface Records {
 }
 
 object Campaign {
-    val levels = listOf(
+    /** The levels the game knows of itself: 01 and 02 in it, the rest to come online. */
+    val known = listOf(
         CampaignLevel(1, "Deep Impact", World.DEEP_IMPACT, Unlock.Bundled, "levels/level-01"),
         CampaignLevel(2, "Void", World.VOID, Unlock.Complete(1), "levels/level-02"),
         CampaignLevel(3, "Overload", World.OVERLOAD, Unlock.StarsIn(2, 2), null),
         CampaignLevel(4, "Frostline", World.FROSTLINE, Unlock.Complete(3), null),
         CampaignLevel(5, "Aftershock", World.AFTERSHOCK, Unlock.ThreeStarsAnywhere(), null)
     )
+
+    /** The campaign: the levels in the game, then those the online catalogue has (see [merge]). */
+    var levels: List<CampaignLevel> = known
+        private set
+
+    /** Levels downloaded and checked, by number: playable like the ones in the game. */
+    var downloaded: Set<Int> = emptySet()
+
+    /**
+     * The online catalogue's levels into the campaign: each replaces the
+     * level of its number the game knew of (its title, world and unlock are
+     * the catalogue's), or joins it. The levels in the game stay as they are.
+     */
+    fun merge(online: List<CampaignLevel>) {
+        val byNumber = LinkedHashMap<Int, CampaignLevel>()
+        for (l in known) byNumber[l.number] = l
+        for (l in online) if (byNumber[l.number]?.asset == null) byNumber[l.number] = l
+        levels = byNumber.values.sortedBy { it.number }
+    }
+
+    /** Its files are here: in the game, or downloaded. */
+    fun here(l: CampaignLevel): Boolean = l.asset != null || l.number in downloaded
+
+    /** An unlock as the catalogue writes it: complete:N, stars:N:S or three_stars. Null if it is none of those. */
+    fun unlockOf(s: String): Unlock? {
+        val p = s.trim().split(':')
+        return when {
+            p.size == 2 && p[0] == "complete" -> p[1].toIntOrNull()?.let { Unlock.Complete(it) }
+            p.size == 3 && p[0] == "stars" -> { val n = p[1].toIntOrNull(); val k = p[2].toIntOrNull(); if (n != null && k != null && k in 1..3) Unlock.StarsIn(n, k) else null }
+            p.size == 1 && p[0] == "three_stars" -> Unlock.ThreeStarsAnywhere()
+            else -> null
+        }
+    }
 
     fun level(n: Int): CampaignLevel = levels.first { it.number == n }
 
@@ -81,7 +115,7 @@ object Campaign {
     }
 
     /** Unlocked and its files are here: it can be played now. */
-    fun playable(l: CampaignLevel, r: Records): Boolean = l.asset != null && unlocked(l, r)
+    fun playable(l: CampaignLevel, r: Records): Boolean = here(l) && unlocked(l, r)
 
     /**
      * The level to play next: the first one that can be played and is not

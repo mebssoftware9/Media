@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +66,9 @@ fun LevelsScreen(onOpen: (CampaignLevel) -> Unit, onTab: (Tab) -> Unit) {
     val context = LocalContext.current
     val progress = remember { Progress.get(context) }
     @Suppress("UNUSED_VARIABLE") val follow = progress.version
+    // The campaign grows with the online catalogue: read here, so it redraws when that arrives.
+    @Suppress("UNUSED_VARIABLE") val online = Online.catalogue
+    LaunchedEffect(Unit) { Online.refresh(context) }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Ink.Midnight, Ink.Ground)))) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.Bottom) {
@@ -86,7 +90,7 @@ fun LevelsScreen(onOpen: (CampaignLevel) -> Unit, onTab: (Tab) -> Unit) {
                 }
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    "Levels 01 and 02 are in the game and play offline; new levels arrive as downloads.",
+                    "Levels 01 and 02 are in the game and play offline; new levels arrive as downloads, and play offline once downloaded.",
                     style = Type.Small.copy(color = Ink.Faint), modifier = Modifier.padding(horizontal = 6.dp)
                 )
                 Spacer(Modifier.height(20.dp))
@@ -111,8 +115,9 @@ private fun PathLink(lit: Boolean) {
 @Composable
 private fun LevelCard(l: CampaignLevel, open: Boolean, progress: Progress, onClick: () -> Unit) {
     val context = LocalContext.current
-    val m = remember(l) { Levels.manifest(context, l) }
-    val here = l.asset != null
+    val state = Online.state(l)
+    val here = Campaign.here(l)
+    val m = remember(l, Online.installed[l.number]) { Levels.manifest(context, l) }
     val c = Color(l.world.primary)
     Panel(Modifier.fillMaxWidth().clickable(enabled = open && here) { Sfx.play(Sound.TAP); onClick() }, accent = if (open) c else Ink.Line, padding = 0.dp) {
         Column {
@@ -130,6 +135,7 @@ private fun LevelCard(l: CampaignLevel, open: Boolean, progress: Progress, onCli
                     when {
                         here && open -> ReadyTag()
                         here -> ReadyTag("Locked", Ink.Dim)
+                        state == Online.State.DOWNLOAD || state == Online.State.NEEDS_UPDATE -> ReadyTag("Online", Ink.Cyan)
                         else -> ReadyTag("Coming soon", Ink.Violet)
                     }
                 }
@@ -159,6 +165,27 @@ private fun LevelCard(l: CampaignLevel, open: Boolean, progress: Progress, onCli
                             Spacer(Modifier.width(6.dp))
                         }
                     }
+                    if (state == Online.State.UPDATE) {
+                        Spacer(Modifier.height(10.dp))
+                        Download(l, "Update", Online.catalogue[l.number])
+                    }
+                } else if (Online.catalogue[l.number] != null) {
+                    val row = Online.catalogue.getValue(l.number)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.MusicNote, null, tint = Ink.Dim, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("${row.songTitle} · ${row.artist}", style = Type.Small.copy(color = Ink.Dim), modifier = Modifier.weight(1f), maxLines = 1)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    when {
+                        !open -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Lock, null, tint = Ink.Faint, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(l.unlock.text, style = Type.Small.copy(color = Ink.Dim))
+                        }
+                        !row.playableHere -> Text("Update Hopsody to play this level", style = Type.Small.copy(color = Ink.Gold))
+                        else -> Download(l, "Download", row)
+                    }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (open) Icons.Rounded.CloudDownload else Icons.Rounded.Lock, null, tint = Ink.Faint, modifier = Modifier.size(15.dp))
@@ -167,6 +194,35 @@ private fun LevelCard(l: CampaignLevel, open: Boolean, progress: Progress, onCli
                     }
                 }
             }
+        }
+    }
+}
+
+/** A level's download: the button with its size, the bar while it comes, why it failed. */
+@Composable
+private fun Download(l: CampaignLevel, verb: String, row: OnlineLevel?) {
+    val context = LocalContext.current
+    val p = Online.progress[l.number]
+    if (p != null) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.CloudDownload, null, tint = Ink.Cyan, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Downloading · ${(p * 100).toInt()}%", style = Type.Small.copy(color = Ink.Cyan, fontWeight = FontWeight(700)))
+            }
+            Spacer(Modifier.height(6.dp))
+            Meter(p, Modifier.fillMaxWidth(), colors = listOf(Ink.Cyan, Ink.Violet), height = 6.dp)
+        }
+        return
+    }
+    Column {
+        GlowButton(
+            verb + (row?.let { " · %.1f MB".format(it.totalBytes / 1_000_000f) } ?: ""),
+            Modifier.fillMaxWidth(), icon = Icons.Rounded.CloudDownload, height = 46.dp
+        ) { Online.startDownload(context, l.number) }
+        Online.failed[l.number]?.let {
+            Spacer(Modifier.height(6.dp))
+            Text(it, style = Type.Small.copy(color = Ink.Bad))
         }
     }
 }

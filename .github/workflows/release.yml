@@ -78,6 +78,10 @@ jobs:
 
       - name: Build the signed APKs and bundle
         run: ./gradlew --no-daemon --stacktrace :app:assembleRelease :app:bundleRelease
+        # The online levels' project (Online.kt): its URL and publishable key.
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
 
       # Play rejects a bundle whose certificate is not the registered upload
       # key: compare this SHA-256 with Play Console > App signing > Upload key.

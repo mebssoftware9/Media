@@ -214,7 +214,7 @@ private fun Leaderboards(progress: Progress) {
             }
         }
         Label("Your bests", color = Ink.Text, style = Type.LabelBig)
-        for (l in Campaign.levels.filter { it.asset != null }) {
+        for (l in Campaign.levels.filter { Campaign.here(it) }) {
             for (d in Difficulty.entries) {
                 val r = progress.record(l.number, d)
                 Panel(Modifier.fillMaxWidth(), accent = Ink.difficulty(d), corner = 16.dp, padding = 12.dp) {

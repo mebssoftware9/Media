@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -56,6 +58,9 @@ class MainActivity : ComponentActivity() {
         Sfx.init(this)
         // The worlds' postcards for the menus, made off the main thread.
         Thread({ WorldArt.warm(applicationContext) }, "postcards").start()
+        // The online levels: what is downloaded, then the catalogue, fresh.
+        Online.prepare(applicationContext)
+        lifecycleScope.launch { Online.refresh(applicationContext) }
         Sfx.apply(Progress.get(this).settings)
         launch = DebugLaunch.from(intent)
         setContent {
@@ -144,7 +149,7 @@ private fun GameApp(launch: DebugLaunch?) {
     // The menus' music: the last level's song; a level's screen plays its own;
     // the results bring it back once the stars are in. Off for a run.
     val musicLevel = when (val s = screen) {
-        is Screen.Tabbed -> Campaign.levels.firstOrNull { it.number == progress.lastLevel && it.asset != null } ?: Campaign.levels.first()
+        is Screen.Tabbed -> Campaign.levels.firstOrNull { it.number == progress.lastLevel && Campaign.here(it) } ?: Campaign.levels.first()
         is Screen.Level -> s.level
         is Screen.Results -> s.outcome.level.campaign
         else -> null

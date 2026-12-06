@@ -48,6 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -83,22 +85,14 @@ fun HomeScreen(onPlay: (CampaignLevel, Difficulty) -> Unit, onTab: (Tab) -> Unit
     var diff by remember { mutableStateOf(progress.settings.difficulty) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Ink.Ground)) {
-        // The game's own arena, alive, and its name inside the arch, whatever
-        // level is next. The arch's size follows Arena.drawArch: radius 0.40
-        // of the width (at most 0.8 of the horizon's depth), the inner ring
-        // 0.56 of it.
+        // Deep Impact's world, alive, and the game's name in its sky.
         val horizon = ArtHeight * 0.50f
-        val inner = min(maxWidth.value * 0.40f, horizon.value * 0.80f).dp * 0.56f
         LevelArt(World.DEEP_IMPACT, Modifier.fillMaxWidth().height(ArtHeight), animated = true, horizon = 0.50f, core = false)
         Box(
             Modifier.fillMaxWidth().height(ArtHeight)
                 .background(Brush.verticalGradient(0f to Color(0x8803050C), 0.18f to Color.Transparent, 0.62f to Color.Transparent, 1f to Ink.Ground))
         )
-        Wordmark(inner, Modifier.fillMaxWidth().padding(top = horizon - inner * 0.42f - inner * 0.30f))
-        Label(
-            "Music universe", color = Ink.ElectricBright.copy(alpha = 0.9f), style = Type.LabelBig,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = horizon + 22.dp)
-        )
+        Wordmark(maxWidth, Modifier.fillMaxWidth().padding(top = horizon - 150.dp))
         val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             PlayerBar(progress, onSettings = { onTab(Tab.SETTINGS) })
@@ -122,20 +116,28 @@ fun HomeScreen(onPlay: (CampaignLevel, Difficulty) -> Unit, onTab: (Tab) -> Unit
 private val ArtHeight = 560.dp
 private val PlayerBarHeight = 66.dp
 
-/** HOPSODY, sized to sit inside an arch whose inner ring is [inner] across the middle. */
+/** HOPSODY over the world's sky, glowing, and the line under it. */
 @Composable
-private fun Wordmark(inner: Dp, modifier: Modifier = Modifier) {
-    val size = with(LocalDensity.current) { (inner * 0.165f).toSp() }
-    Box(modifier.height(inner * 0.60f), contentAlignment = Alignment.Center) {
+private fun Wordmark(width: Dp, modifier: Modifier = Modifier) {
+    val size = with(LocalDensity.current) { (width * 0.15f).coerceAtMost(76.dp).toSp() }
+    val shade = Shadow(Color(0xDD1A0640), Offset(0f, 8f), 24f)
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             "HOPSODY",
             style = Type.Display.copy(
-                fontSize = size, lineHeight = size, letterSpacing = 0.12.em,
-                brush = Brush.verticalGradient(listOf(Color.White, Color(0xFFCFE0FF), Ink.ElectricBright))
+                fontSize = size, lineHeight = size, letterSpacing = 0.06.em, fontWeight = FontWeight(900),
+                brush = Brush.verticalGradient(listOf(Color.White, Color(0xFFFFD6F6), Color(0xFFFF7AD6), Color(0xFFB57BFF))),
+                shadow = shade
             ),
             maxLines = 1, softWrap = false,
             // The letter spacing trails the last letter; this centres the word.
-            modifier = Modifier.padding(start = inner * 0.02f)
+            modifier = Modifier.padding(start = width * 0.01f)
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "HOP TO THE BEAT",
+            style = Type.LabelBig.copy(color = Color.White, letterSpacing = 0.32.em, shadow = shade),
+            modifier = Modifier.padding(start = 4.dp)
         )
     }
 }

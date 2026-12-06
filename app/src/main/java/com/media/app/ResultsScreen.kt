@@ -136,7 +136,7 @@ fun ResultsScreen(outcome: Outcome, onReplay: () -> Unit, onNext: (CampaignLevel
                     Row {
                         Big("Accuracy", "%.2f%%".format(s.accuracy * 100f), Modifier.weight(1f))
                         Big("Max combo", "${s.maxCombo}", Modifier.weight(1f))
-                        Big("Notes", "${run.total}", Modifier.weight(1f))
+                        Big("Tiles", "${run.total}", Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(16.dp))
                     for (j in Judgement.entries) {
@@ -206,7 +206,7 @@ private fun Rewards(r: Reward, k: Float) {
             if (r.streakGrew) RewardLine(Icons.Rounded.LocalFireDepartment, "Streak: ${r.streak} day${if (r.streak == 1) "" else "s"}", Ink.Amber)
             for (c in r.challengesDone) RewardLine(Icons.Rounded.TaskAlt, "Challenge complete · ${c.title}", Ink.Good, "+${c.xp} XP")
             for (a in r.achievements) RewardLine(Icons.Rounded.EmojiEvents, "Achievement · ${a.title}", Ink.Gold)
-            for (l in r.unlocked) RewardLine(Icons.Rounded.LockOpen, "Unlocked · Level ${l.code} ${l.title}", Ink.Violet, if (l.asset == null) "Coming soon" else null)
+            for (l in r.unlocked) RewardLine(Icons.Rounded.LockOpen, "Unlocked · Level ${l.code} ${l.title}", Ink.Violet, if (!Campaign.here(l)) (if (Online.catalogue.containsKey(l.number)) "Download it in Levels" else "Coming soon") else null)
         }
     }
 }

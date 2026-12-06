@@ -37,11 +37,11 @@ import kotlin.math.min
 data class MenuTrack(val uri: String, val startMs: Long, val endMs: Long) {
     companion object {
         fun of(context: Context, level: CampaignLevel): MenuTrack? {
-            val dir = level.asset ?: return null
             val m = Levels.manifest(context, level) ?: return null
             val start = m.sections.firstOrNull { it.role == "groove" }?.startMs ?: 0f
             val end = if (m.finaleMs > start + 20_000f) m.finaleMs else m.durationMs - 1500f
-            return MenuTrack("asset:///$dir/${m.audio.path}", start.toLong(), end.toLong())
+            val uri = Levels.uri(context, level, m.audio.path) ?: return null
+            return MenuTrack(uri.toString(), start.toLong(), end.toLong())
         }
     }
 }
