@@ -7,7 +7,7 @@
 # impact; stills, a burst made into a GIF and a screen recording), the
 # results, a pause, Home after the run, the Player Hub (challenges,
 # achievements, leaderboards), the settings and the tap test, and a level
-# played with real taps. UI dumps and the log go to screens/debug/. Fails if
+# steered with real drags. UI dumps and the log go to screens/debug/. Fails if
 # the app crashed.
 #
 #   bash tools/game_screenshots.sh APK
@@ -248,22 +248,21 @@ adb shell input swipe 540 1900 540 700 400
 sleep 2
 tap "Measure with a tap test" && sleep 2 && shot 29-tap-test
 
-echo "== level 01, Easy, played with taps"
-alive "level 01, Easy, played with taps"
+echo "== level 01, Easy, steered with a finger"
+alive "level 01, Easy, steered with a finger"
 READY=$(logcount "ready:")
 start --es screen play --ei level 1 --es diff easy
 wait_log "ready:" "$READY" 90 || echo "::warning::Level 01 (Easy) did not load"
 sleep 6
-# Tap the four lanes in turn at the line, about on the beat (126 BPM).
-TAPS=""
-for i in $(seq 1 24); do
-  case $((i % 4)) in 0) X=175;; 1) X=420;; 2) X=660;; 3) X=905;; esac
-  adb shell input tap $X 2060 &
-  TAPS="$TAPS $!"
-  sleep 0.476
+# Drag across the screen and back, about a beat each way (126 BPM): the orb follows.
+SWIPES=""
+for i in $(seq 1 12); do
+  if [ $((i % 2)) = 0 ]; then adb shell input swipe 820 1800 260 1800 460 & else adb shell input swipe 260 1800 820 1800 460 & fi
+  SWIPES="$SWIPES $!"
+  sleep 0.5
 done
-wait $TAPS
-shot 30-taps fast
+wait $SWIPES
+shot 30-steered fast
 # Back pauses a run; Quit leaves it (a second Back would too).
 adb shell input keyevent 4
 sleep 2

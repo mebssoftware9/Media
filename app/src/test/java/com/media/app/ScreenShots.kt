@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.activity.ComponentActivity
@@ -30,9 +31,9 @@ import java.io.File
  *
  *   ./gradlew :app:testDebugUnitTest -Pvia.shots=1   -> app/build/shots/
  *
- * The run on the board is a real Run of the bundled Level 01 chart, played
- * up to the moment shown (a few notes missed on the way), drawn by the same
- * Board and HUD the game uses.
+ * The run on the board is a real hop down the bundled level's path, played
+ * up to the moment shown (a few tiles missed on the way), drawn by the same
+ * Board and HUD the game uses, in front of the world's painted layers.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -72,41 +73,38 @@ class ScreenShots {
     private fun finishedLevel01() {
         val l = level(1)
         val c = l.charts.getValue(Difficulty.NORMAL)
-        val run = played(l, Difficulty.NORMAL, c.lastMs + 2000f, 30)
+        val run = played(l, Difficulty.NORMAL, c.lastMs + 2000f, 30).run
         run.finish()
         Progress.get(context).record(1, run, Difficulty.NORMAL, completed = true)
     }
 
-    /** Level 01 on [d], played to [untilMs]: every [missEvery]th note missed, the rest a little loose. */
-    private fun played(l: LoadedLevel, d: Difficulty, untilMs: Float, missEvery: Int = 17): Run {
-        val chart = l.charts.getValue(d)
-        val run = Run(chart, d)
+    /** Level [l] on [d], hopped to [untilMs]: every [missEvery]th tile missed, the rest a little off its middle. */
+    private fun played(l: LoadedLevel, d: Difficulty, untilMs: Float, missEvery: Int = 17): Hopper {
+        val path = HopPath.of(l.charts.getValue(d), d)
+        val hop = Hopper(path, Run(path.chart, d), d)
         val rnd = java.util.Random(4)
-        val release = FloatArray(4) { -1f }
         var t = -4000f
-        var i = 0
+        var at = -1
+        var off = 0f
         while (t <= untilMs) {
-            for (k in 0 until 4) if (release[k] >= 0 && t >= release[k]) { run.release(k, t); release[k] = -1f }
-            while (i < chart.notes.size && chart.notes[i].timeMs <= t) {
-                val n = chart.notes[i]
-                if (i % missEvery != missEvery - 1) {
-                    val off = (rnd.nextFloat() - 0.5f) * 90f
-                    run.press(n.lane, n.timeMs + off)
-                    release[n.lane] = if (n.hold) n.endMs else n.timeMs + 60f
-                }
-                i++
+            if (hop.next != at) {
+                at = hop.next
+                off = if (at % missEvery == missEvery - 1) 0.95f else (rnd.nextFloat() - 0.5f) * 0.4f
             }
-            run.update(t)
+            hop.place(hop.ideal(t) + off)
+            hop.step(t)
+            hop.run.update(t)
             t += 8f
         }
-        return run
+        return hop
     }
 
     @Composable
-    private fun BoardAt(l: LoadedLevel, d: Difficulty, run: Run, at: Float, hud: Boolean = true) {
+    private fun BoardAt(l: LoadedLevel, d: Difficulty, hop: Hopper, at: Float, hud: Boolean = true) {
         val density = LocalDensity.current
         val measurer = rememberTextMeasurer()
-        val board = Board(l.manifest, l.charts.getValue(d), run, l.bands, GameSettings(), d, density.density, measurer, showHowTo = at < 0f)
+        val art = remember(l) { WorldArt.load(context, World.of(l.manifest.worldId)) }
+        val board = Board(l.manifest, hop, l.bands, GameSettings(), d, density.density, measurer, showHowTo = at < 0f, art = art)
         Box(Modifier.fillMaxSize()) {
             Canvas(Modifier.fillMaxSize()) {
                 val top = 24.dp.toPx(); val bottom = 24.dp.toPx()
@@ -117,7 +115,7 @@ class ScreenShots {
                 board.step(1f / 60f, at, at >= 0f)
                 board.draw(this, at)
             }
-            if (hud) Hud(l, d, run, l.charts.getValue(d), 1L, nowMs = { at }, onPause = {})
+            if (hud) Hud(l, d, hop.run, hop.path.chart, 1L, nowMs = { at }, onPause = {})
         }
     }
 
@@ -131,14 +129,14 @@ class ScreenShots {
     // One setContent per test, so the reveal and the count-in are two.
     @Test fun reveal() {
         val l = level()
-        val run = Run(l.charts.getValue(Difficulty.NORMAL), Difficulty.NORMAL)
-        shot("04-reveal") { BoardAt(l, Difficulty.NORMAL, run, l.manifest.beatsMs.first() - 4.6f * l.manifest.beatMs) }
+        val at = l.manifest.beatsMs.first() - 4.6f * l.manifest.beatMs
+        shot("04-reveal") { BoardAt(l, Difficulty.NORMAL, played(l, Difficulty.NORMAL, at), at) }
     }
 
     @Test fun countIn() {
         val l = level()
-        val run = Run(l.charts.getValue(Difficulty.NORMAL), Difficulty.NORMAL)
-        shot("05-count-in") { BoardAt(l, Difficulty.NORMAL, run, l.manifest.beatsMs.first() - 2 * l.manifest.beatMs + 40f) }
+        val at = l.manifest.beatsMs.first() - 2 * l.manifest.beatMs + 40f
+        shot("05-count-in") { BoardAt(l, Difficulty.NORMAL, played(l, Difficulty.NORMAL, at), at) }
     }
 
     @Test fun opening() {
@@ -158,11 +156,11 @@ class ScreenShots {
 
     @Test fun pause() {
         val l = level()
-        val run = played(l, Difficulty.NORMAL, 71000f)
+        val hop = played(l, Difficulty.NORMAL, 71000f)
         shot("09-pause") {
             Box(Modifier.fillMaxSize()) {
-                BoardAt(l, Difficulty.NORMAL, run, 71000f)
-                PauseCard(l, Difficulty.NORMAL, run, 71000f, l.charts.getValue(Difficulty.NORMAL), {}, {}, {})
+                BoardAt(l, Difficulty.NORMAL, hop, 71000f)
+                PauseCard(l, Difficulty.NORMAL, hop.run, 71000f, hop.path.chart, {}, {}, {})
             }
         }
     }
@@ -176,7 +174,7 @@ class ScreenShots {
     @Test fun results() {
         val l = level()
         val c = l.charts.getValue(Difficulty.NORMAL)
-        val run = played(l, Difficulty.NORMAL, c.lastMs + 2000f, 60)
+        val run = played(l, Difficulty.NORMAL, c.lastMs + 2000f, 60).run
         run.finish()
         val reward = Progress.get(context).record(1, run, Difficulty.NORMAL, completed = true)
         shot("11-results", 4000) { ResultsScreen(Outcome(l, Difficulty.NORMAL, run, reward), {}, {}, {}) }

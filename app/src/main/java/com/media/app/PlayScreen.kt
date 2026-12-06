@@ -51,7 +51,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -66,17 +74,21 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.max
 
 // ============================================================================
 //  PLAY - one level, start to finish
 //
-//  PREPARING_LEVEL (the files, the track), COUNTDOWN (the lanes light one
-//  by one, the count runs on the song's beat), PLAYING, PAUSED, the finale's
-//  impact, then RESULTS. Leaving the app or an interruption pauses; Back
-//  pauses and, paused, quits.
+//  PREPARING_LEVEL (the files, the track, the world's painted layers),
+//  COUNTDOWN (the world draws into view, the orb bounces on its platform
+//  while the count runs on the song's beat), PLAYING (a finger dragged
+//  anywhere steers the orb from tile to tile), PAUSED, the finale's impact,
+//  then RESULTS. Leaving the app or an interruption pauses; Back pauses and,
+//  paused, quits.
 // ============================================================================
 
 /** A finished run, for the results. */
@@ -90,6 +102,9 @@ private const val MUSIC_LEVEL = 0.70f
 
 /** What the frame shows ahead of the clock: a frame reaches the screen about a vsync later. */
 private const val VISUAL_LEAD_MS = 16L
+
+/** Columns the orb moves for a drag of one column's width on screen: a little more than one, so a thumb need not travel far. */
+private const val STEER = 1.25f
 
 @Composable
 fun PlayScreen(
@@ -106,6 +121,7 @@ fun PlayScreen(
     val audio = remember { GameAudio(context) }
     DisposableEffect(Unit) { onDispose { audio.release() } }
     var loaded by remember { mutableStateOf<LoadedLevel?>(null) }
+    var art by remember { mutableStateOf<WorldArt?>(null) }
     var ready by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -115,6 +131,7 @@ fun PlayScreen(
             val l = Levels.load(context, level)
             if (l == null || l.charts[diff] == null) { failed = true; return@LaunchedEffect }
             loaded = l
+            art = withContext(Dispatchers.IO) { WorldArt.load(context, World.of(l.manifest.worldId)) }
             audio.load(l.audio)
             var waited = 0
             while (!audio.ready && waited < 200) { delay(50); waited++ }
@@ -135,7 +152,7 @@ fun PlayScreen(
         Preparing(level, diff, failed, onQuit)
     } else {
         key(attempt) {
-            BoardView(l, diff, audio, onFinish, onQuit, onRestart = { attempt++ }, autoplay = autoplay, pauseAtMs = pauseAtMs)
+            BoardView(l, art, diff, audio, onFinish, onQuit, onRestart = { attempt++ }, autoplay = autoplay, pauseAtMs = pauseAtMs)
         }
     }
 }
@@ -165,6 +182,7 @@ private fun Preparing(level: CampaignLevel, diff: Difficulty, failed: Boolean, o
 @Composable
 private fun BoardView(
     level: LoadedLevel,
+    art: WorldArt?,
     diff: Difficulty,
     audio: GameAudio,
     onFinish: (Outcome) -> Unit,
@@ -179,12 +197,15 @@ private fun BoardView(
     val settings = remember { progress.settings }
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer(cacheSize = 64)
-    val chart = level.charts.getValue(diff)
+    // The level's chart as a path of tiles; the run scores the tiles.
+    val path = remember { HopPath.of(level.charts.getValue(diff), diff) }
+    val chart = path.chart
     val run = remember { Run(chart, diff) }
+    val hopper = remember { Hopper(path, run, diff) }
     val board = remember {
-        Board(level.manifest, chart, run, level.bands, settings, diff, density.density, measurer, !progress.profile.seenHowTo)
+        Board(level.manifest, hopper, level.bands, settings, diff, density.density, measurer, !progress.profile.seenHowTo, art)
     }
-    val auto = remember { AutoPlayer() }
+    val auto = remember { AutoSteer(hopper) }
     var tick by remember { mutableLongStateOf(0L) }
     var paused by remember { mutableStateOf(false) }
     var countdown by remember { mutableIntStateOf(0) }
@@ -200,6 +221,7 @@ private fun BoardView(
     val duck = remember { floatArrayOf(0f) }
     remember {
         Sfx.apply(settings)
+        hopper.onLand = { p, j -> board.landed(p, j) }
         board.onCue = { c ->
             when (c) {
                 Board.Cue.COUNT -> Sfx.play(Sound.COUNT)
@@ -212,7 +234,7 @@ private fun BoardView(
         }
         run.onEvent = { e ->
             board.onEvent(e)
-            // The hit's sound, the moment it is judged (a press, or a note let go by).
+            // The landing's sound, the moment it is judged.
             if (e.hold) Sfx.play(Sound.HOLD_DONE)
             else Sfx.play(Sound.hit(e.judgement), gapMs = if (e.judgement == Judgement.MISS) 90L else 25L)
             if (e.judgement == Judgement.MISS) duck[0] = 1f
@@ -226,7 +248,6 @@ private fun BoardView(
     fun pauseNow() {
         if (finished || paused) return
         audio.pause()
-        for (l in 0 until 4) if (board.down[l]) { board.release(l); run.release(l, nowSong()) }
         paused = true
         countdown = 0
     }
@@ -242,7 +263,7 @@ private fun BoardView(
         onFinish(Outcome(level, diff, run, reward))
     }
 
-    // The count-in: from the lanes' reveal, four beats before the first beat.
+    // The count-in: from the world drawing into view, four beats before the first beat.
     LaunchedEffect(Unit) {
         val first = chart.notes.firstOrNull()?.timeMs ?: 0f
         val lead = max(max(1600.0, board.lookMs + 1000.0 - first), -board.countStartMs + 3.2 * level.manifest.beatMs)
@@ -260,7 +281,8 @@ private fun BoardView(
                 audio.frame(nowUp)
                 val judgeNow = (audio.songMsAt(nowUp) - offset).toFloat()
                 val showNow = (audio.songMsAt(nowUp + VISUAL_LEAD_MS) - offset).toFloat()
-                if (autoplay) auto.play(chart, run, board, judgeNow)
+                if (autoplay) auto.play(judgeNow)
+                hopper.step(judgeNow)
                 run.update(judgeNow)
                 board.step(dt, showNow, audio.state == GameAudio.State.PLAYING)
                 tick = ns
@@ -295,24 +317,26 @@ private fun BoardView(
             Modifier
                 .fillMaxSize()
                 .pointerInput(board) {
-                    val lanes = HashMap<Long, Int>()
+                    // One finger steers: dragged across, the orb follows. A
+                    // second finger takes over when the first lifts.
+                    var id = -1L
+                    var lastX = 0f
                     awaitPointerEventScope {
                         while (true) {
                             val ev = awaitPointerEvent()
                             for (c in ev.changes) {
                                 if (c.changedToDownIgnoreConsumed()) {
-                                    val lane = board.laneAt(c.position.x)
-                                    lanes[c.id.value] = lane
-                                    if (!paused && !finished) {
-                                        board.press(lane)
-                                        run.press(lane, (audio.songMsAt(c.uptimeMillis) - offset).toFloat())
-                                    }
+                                    if (id == -1L) { id = c.id.value; lastX = c.position.x }
                                     c.consume()
-                                } else if (c.changedToUpIgnoreConsumed()) {
-                                    val lane = lanes.remove(c.id.value) ?: continue
-                                    if (lanes.values.none { it == lane }) {
-                                        board.release(lane)
-                                        run.release(lane, (audio.songMsAt(c.uptimeMillis) - offset).toFloat())
+                                } else if (c.id.value == id) {
+                                    if (c.pressed) {
+                                        val dx = c.position.x - lastX
+                                        lastX = c.position.x
+                                        if (!paused && !finished && !autoplay) hopper.steer(dx / board.unit * STEER)
+                                    } else {
+                                        val other = ev.changes.firstOrNull { it.pressed && it.id.value != id }
+                                        id = other?.id?.value ?: -1L
+                                        if (other != null) lastX = other.position.x
                                     }
                                     c.consume()
                                 }
@@ -352,62 +376,71 @@ private fun BoardView(
     }
 }
 
-/** The blueprint's HUD: the level and difficulty, progress and time, score, accuracy, the four counts, pause. */
+/** Over the run: pause and the score on the left, the stars being earned in the middle, the combo on the right. */
 @Composable
 internal fun Hud(level: LoadedLevel, diff: Difficulty, run: Run, chart: Chart, tick: Long, nowMs: () -> Float, onPause: () -> Unit) {
     @Suppress("UNUSED_VARIABLE") val follow = tick
     val total = level.manifest.durationMs
     val now = nowMs().coerceIn(0f, total)
-    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LevelEmblem(level.campaign, size = 40.dp)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(level.campaign.title.uppercase(), style = Type.Strong.copy(fontWeight = FontWeight(900), letterSpacing = 0.08.em))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(diff.label.uppercase(), style = Type.Label.copy(color = Ink.difficulty(diff)))
-                    Text("  ·  ${level.manifest.songTitle}", style = Type.Small.copy(fontSize = 11.sp, color = Ink.Dim), maxLines = 1)
-                }
-            }
-            RoundIcon(Icons.Rounded.Pause, "Pause", size = 42.dp, onClick = onPause)
+    val shadow = Shadow(Color(0xAA000000), Offset(0f, 3f), 8f)
+    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        RoundIcon(Icons.Rounded.Pause, "Pause", size = 44.dp, onClick = onPause)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.widthIn(min = 76.dp)) {
+            Text("SCORE", style = Type.Label.copy(color = Color.White.copy(alpha = 0.8f), fontSize = 10.sp, shadow = shadow))
+            Text(scoreText(run.score), style = Type.NumberBig.copy(fontSize = 22.sp, color = Color.White, shadow = shadow), maxLines = 1)
         }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(durationText(now.toLong()), style = Type.Label.copy(color = Ink.Dim))
-            Spacer(Modifier.width(8.dp))
-            Meter(now / total, Modifier.weight(1f), height = 4.dp)
-            Spacer(Modifier.width(8.dp))
-            Text(durationText(total.toLong()), style = Type.Label.copy(color = Ink.Dim))
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f)) {
-                Label("Score", color = Ink.Faint)
-                Text(scoreText(run.score), style = Type.NumberBig.copy(fontSize = 26.sp))
+        Spacer(Modifier.width(10.dp))
+        StarBar(run.earned, now / total, Modifier.weight(1f))
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.widthIn(min = 92.dp), contentAlignment = Alignment.CenterEnd) {
+            if (run.combo >= 2) {
+                Text(
+                    "Combo x${run.combo}",
+                    style = TextStyle(
+                        fontFamily = Inter, fontWeight = FontWeight(900), fontStyle = FontStyle.Italic, fontSize = 20.sp,
+                        brush = Brush.verticalGradient(listOf(Color(0xFFFFF1B8), Ink.Gold, Color(0xFFFF9F1C))), shadow = shadow
+                    ),
+                    maxLines = 1
+                )
             }
-            Column(horizontalAlignment = Alignment.End) {
-                Label("Accuracy", color = Ink.Faint)
-                Text("%.2f%%".format(run.accuracy * 100f), style = Type.Number.copy(fontSize = 20.sp))
-            }
-        }
-        Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Count("P", run.perfect, Ink.Gold)
-            Count("GR", run.great, Ink.ElectricBright)
-            Count("GD", run.good, Ink.Good)
-            Count("M", run.miss, Ink.Bad)
-            Spacer(Modifier.weight(1f))
-            Text("MAX ${run.maxCombo}", style = Type.Label.copy(color = Ink.Dim))
         }
     }
 }
 
+/**
+ * The stars being earned: the bar fills with the run's worth so far (Run.earned,
+ * every tile counted, so it is full only at a perfect end), a star at each
+ * threshold (Stars.of) lights gold as it is passed. Under it, the song's time.
+ */
 @Composable
-private fun Count(tag: String, n: Int, c: Color) {
-    Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(tag, style = Type.Label.copy(color = c, fontSize = 10.sp))
-        Spacer(Modifier.width(4.dp))
-        Text("$n", style = Type.Small.copy(fontWeight = FontWeight(800), color = Ink.Text))
+private fun StarBar(earned: Float, time: Float, modifier: Modifier = Modifier) {
+    val marks = floatArrayOf(0.70f, 0.85f, 0.95f)
+    Canvas(modifier.height(30.dp)) {
+        val bh = 10.dp.toPx()
+        val y = size.height * 0.42f
+        val r = bh / 2f
+        drawRoundRect(Color(0x99100828), Offset(0f, y - r), Size(size.width, bh), CornerRadius(r))
+        val f = earned.coerceIn(0f, 1f)
+        if (f > 0.005f) {
+            drawRoundRect(
+                Brush.horizontalGradient(listOf(Color(0xFF7C3AED), Color(0xFFFF4FD8), Ink.Gold), 0f, size.width),
+                Offset(0f, y - r), Size(max(bh, size.width * f), bh), CornerRadius(r)
+            )
+            drawRoundRect(Color.White.copy(alpha = 0.35f), Offset(r * 0.6f, y - r * 0.7f), Size(max(0f, size.width * f - r * 1.2f), r * 0.5f), CornerRadius(r))
+        }
+        drawRoundRect(Color.White.copy(alpha = 0.45f), Offset(0f, y - r), Size(size.width, bh), CornerRadius(r), style = Stroke(1.dp.toPx()))
+        for (m in marks) {
+            val c = Offset(size.width * m, y)
+            val on = f >= m
+            if (on) drawCircle(Ink.Gold.copy(alpha = 0.35f), 13.dp.toPx(), c)
+            star(c, 9.dp.toPx(), if (on) Ink.Gold else Color(0xFF2A1D55), filled = true)
+            star(c, 9.dp.toPx(), if (on) Color(0xFFFFF1B8) else Color.White.copy(alpha = 0.7f), filled = false, strokeWidth = 1.5.dp.toPx())
+        }
+        // The song's time, a thread under the bar.
+        val ty = size.height - 2.dp.toPx()
+        drawLine(Color.White.copy(alpha = 0.18f), Offset(0f, ty), Offset(size.width, ty), 2.dp.toPx(), StrokeCap.Round)
+        drawLine(Color.White.copy(alpha = 0.7f), Offset(0f, ty), Offset(size.width * time.coerceIn(0f, 1f), ty), 2.dp.toPx(), StrokeCap.Round)
     }
 }
 
@@ -451,28 +484,6 @@ internal fun PauseCard(level: LoadedLevel, diff: Difficulty, run: Run, nowMs: Fl
                 GhostButton("Restart", Modifier.fillMaxWidth(), icon = Icons.Rounded.Replay, onClick = onRestart)
                 GhostButton("Quit level", Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Rounded.ExitToApp, onClick = onQuit)
             }
-        }
-    }
-}
-
-/** Plays every note on time: debug builds only, so the emulator can show a run. */
-private class AutoPlayer {
-    private var next = 0
-    private val releaseAt = FloatArray(4) { -1f }
-
-    fun play(chart: Chart, run: Run, board: Board, now: Float) {
-        val notes = chart.notes
-        for (l in 0 until 4) {
-            if (releaseAt[l] >= 0f && now >= releaseAt[l]) {
-                board.release(l); run.release(l, now); releaseAt[l] = -1f
-            }
-        }
-        while (next < notes.size && notes[next].timeMs <= now) {
-            val n = notes[next]
-            board.press(n.lane)
-            run.press(n.lane, n.timeMs)
-            releaseAt[n.lane] = if (n.hold) n.endMs else n.timeMs + 60f
-            next++
         }
     }
 }
