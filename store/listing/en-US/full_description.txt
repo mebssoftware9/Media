@@ -1,33 +1,37 @@
-Hopsody is a rhythm game where you hop to the beat. A glowing orb lands on a tile on every note of the song: slide your finger to steer it across the path and bring it down in the middle of each tile. Land on time and the whole world pulses with the music.
+Hopsody is a free rhythm game where you hop a ball to the beat of the music. Every tile is a note of the song: swipe to move the ball, land on each tile on the beat, build your combo and chase three stars on every song.
 
-EIGHT WORLDS, EIGHT SONGS
-Every level is a world of its own, built around its own song: a neon city under a giant record, crystal peaks around a cosmic portal, amber skies over the ruins, frozen peaks under a cyan moon, crimson ruins after the storm, rose-gold dunes under a slatted sun, a green core humming over the city, and a black sun ringed in gold. Islands bob on the beat, beams strike on the bars, and the sky lights up as your combo climbs.
+MUSIC BALL GAME WITH EDM BEATS
+• 8 levels, each with its own EDM song and neon world
+• The ball bounces on every beat of the music: follow the rhythm and land on the tiles
+• Easy, Normal and Hard on every song: a relaxing music game or a hard rhythm game challenge
+• Perfect, Great and Good hits, a combo multiplier up to x2 and 3 stars per song
+• New songs and levels download in the game
 
-EASY TO PICK UP, HARD TO MASTER
-• One finger: drag anywhere on the screen to steer across four columns
-• Easy, Normal and Hard charts for every song
-• Perfect, Great and Good landings; miss a tile and it cracks away
-• Combo milestones raise your score multiplier up to x2
-• Up to three stars on every chart, from your accuracy
-• Long notes become slabs to ride to the end
+HOW TO PLAY
+• Swipe left and right with one finger to steer the ball
+• Land on each tile in time with the beat
+• Ride long tiles to the end of the note
+• Miss too many beats and the ball falls
 
-KEEP THE RUN ALIVE
-Your life drains on misses and refills as you land. If you fall, choose the moment in the song to take the run up again and carry on with your score and combo, after a short optional ad. Restarting is always free.
+OFFLINE MUSIC GAME
+The first two songs play offline from the start. Download a new song once and play it offline too: no Wi-Fi needed to play your downloaded songs.
 
-COLLECT ORBS
-Earn coins by finishing songs, earning stars, clearing daily challenges and unlocking achievements, then spend them on new orbs to hop with: a ringed planet, faceted ice, cracked magma, a turning galaxy, a mirror ball, a speaker that thumps on the beat and a golden record. Every orb is earned by playing.
+UNLOCK BALL SKINS
+Earn coins as you play: finish songs, win stars, complete daily challenges and unlock achievements. Spend coins on 8 ball skins: a Saturn planet, frost crystal, magma, galaxy, disco ball, a speaker that pulses with the beat and a golden record. No in-app purchases: every skin is earned in the game.
 
-SOMETHING TO PLAY FOR EVERY DAY
-• Daily challenges with new goals each day
+DAILY CHALLENGES AND REWARDS
+• New daily challenges every day
 • Achievements, player levels and a daily streak
-• Your best score and stars for every song and difficulty
+• Best score and stars saved for every song and difficulty
 
-MADE TO FEEL RIGHT
-• A tap test that measures your audio delay, with an offset for Bluetooth headphones
-• Adjustable path speed and starting difficulty
-• Vibration on hits, a reduced-flashing mode, and a lighter effects mode for older phones
-• Levels 01 and 02 come with the game; the rest download in the game as you unlock them
+CONTINUE YOUR RUN
+Fell off the tiles? Pick the beat to come back in from and continue with your score and combo after a short optional video. Restart is always free.
 
-Best played with headphones.
+SETTINGS FOR EVERY PLAYER
+• Audio sync tap test and offset for Bluetooth headphones
+• Adjustable note speed and starting difficulty
+• Vibration, reduced flashing and a low-effects mode for older phones
 
-Hopsody is free to play and contains ads: an optional ad to continue a lost run, and an occasional ad between levels. There are no in-app purchases.
+Play with headphones for the best rhythm game experience.
+
+Hopsody is free to play and contains ads: an optional video to continue a run and an occasional ad between levels. There are no in-app purchases.
