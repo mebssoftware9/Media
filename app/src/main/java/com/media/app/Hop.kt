@@ -319,7 +319,17 @@ class Hopper(val path: HopPath, val run: Run, diff: Difficulty) {
     /** A landing, for the screen: the tile and how it went. */
     var onLand: ((Pad, Judgement) -> Unit)? = null
 
-    fun steer(dx: Float) { x = (x + dx).coerceIn(-LIMIT, LIMIT) }
+    /** The song time the orb fell for good (the run was lost); NaN if it has not. */
+    var fellAt = Float.NaN
+        private set
+    /** After a lost run is taken up again: until this song time the orb is carried along the tiles, the player's finger ignored. */
+    var carryUntil = Float.NaN
+        private set
+
+    fun steer(dx: Float) {
+        if (!carryUntil.isNaN()) return
+        x = (x + dx).coerceIn(-LIMIT, LIMIT)
+    }
 
     /**
      * A move of the finger made at song time [atMs]: the tiles due before
@@ -333,8 +343,38 @@ class Hopper(val path: HopPath, val run: Run, diff: Difficulty) {
 
     fun place(x: Float) { this.x = x.coerceIn(-LIMIT, LIMIT) }
 
+    /** The run is lost at [atMs]: the orb drops through the path and keeps falling. */
+    fun fall(atMs: Float) {
+        if (fellAt.isNaN()) fellAt = atMs
+        riding = -1
+    }
+
+    /**
+     * Takes the run up again at tile [r] (at least 1): the tiles before it
+     * are behind, the orb is carried along them dead centre until it comes
+     * down on tile r - 1, then the finger has it again.
+     */
+    fun resumeAt(r: Int) {
+        val k = r.coerceIn(1, pads.size)
+        next = k
+        riding = -1
+        fellAt = Float.NaN
+        for (i in max(0, k - 16) until pads.size) diveAt[i] = Float.NaN
+        for (i in k until pads.size) onTwin[i] = false
+        carryUntil = pads[k - 1].timeMs
+        x = pads[k - 1].x
+    }
+
+    /** The tiles a lost run can be taken up again at: every one but the first that does not follow a slab. */
+    fun resumable(r: Int): Boolean = r in 1 until pads.size && !pads[r - 1].slab
+
     /** Every frame, before Run.update: the landings that are due, the slab under the orb. */
     fun step(now: Float) {
+        val carry = carryUntil
+        if (!carry.isNaN()) {
+            if (now < carry) x = ideal(now).coerceIn(-LIMIT, LIMIT)
+            else { x = pads[next - 1].x; carryUntil = Float.NaN }
+        }
         while (next < pads.size && pads[next].timeMs <= now) {
             val p = pads[next]
             if (riding >= 0) leaveSlab(riding, p.timeMs)
@@ -372,6 +412,12 @@ class Hopper(val path: HopPath, val run: Run, diff: Difficulty) {
      * Before the first tile it bounces on the beat on the start platform.
      */
     fun height(now: Float, beats: FloatArray): Float {
+        val fell = fellAt
+        if (!fell.isNaN() && now >= fell) {
+            // Down through the path and on into the dark, faster and faster.
+            val s = (now - fell) / 1000f
+            return -(DIVE * 0.6f * s / 0.25f).coerceAtMost(DIVE * 0.6f) - 9f * s * s
+        }
         val i = lastAt(now)
         if (i < 0) {
             val first = pads.firstOrNull() ?: return 0f

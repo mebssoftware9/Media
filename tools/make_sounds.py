@@ -352,9 +352,10 @@ def play():
     return reverb(y, rt=1.5, wet=0.3)
 
 
+# The landings' sounds (hit_perfect, hit_great, hit_good, hold_done) are gone
+# from the game: they fought the song. sfx_miss is the orb's fall.
 SOUNDS = {
-    "sfx_hit_perfect": hit_perfect, "sfx_hit_great": hit_great, "sfx_hit_good": hit_good,
-    "sfx_miss": miss, "sfx_hold_done": hold_done,
+    "sfx_miss": miss,
     "sfx_count": count, "sfx_go": go,
     "sfx_milestone": milestone, "sfx_milestone_big": milestone_big,
     "sfx_finale": finale, "sfx_full_combo": full_combo,

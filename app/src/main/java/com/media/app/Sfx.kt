@@ -16,12 +16,12 @@ import android.os.SystemClock
 //  Before init, and in tests, every call does nothing.
 // ============================================================================
 
-enum class Sound(val res: Int, val gain: Float, val hit: Boolean = false) {
-    HIT_PERFECT(R.raw.sfx_hit_perfect, 0.48f, hit = true),
-    HIT_GREAT(R.raw.sfx_hit_great, 0.48f, hit = true),
-    HIT_GOOD(R.raw.sfx_hit_good, 0.48f, hit = true),
-    MISS(R.raw.sfx_miss, 0.38f, hit = true),
-    HOLD_DONE(R.raw.sfx_hold_done, 0.32f, hit = true),
+/**
+ * The tiles make no sound: a sound on every landing fought the song. The
+ * orb's fall, when a run is lost, is the one sound play makes on its own.
+ */
+enum class Sound(val res: Int, val gain: Float) {
+    FALL(R.raw.sfx_miss, 0.55f),
     COUNT(R.raw.sfx_count, 0.60f),
     GO(R.raw.sfx_go, 0.75f),
     MILESTONE(R.raw.sfx_milestone, 0.45f),
@@ -33,16 +33,7 @@ enum class Sound(val res: Int, val gain: Float, val hit: Boolean = false) {
     RECORD(R.raw.sfx_record, 0.70f),
     LEVEL_UP(R.raw.sfx_level_up, 0.70f),
     TAP(R.raw.sfx_tap, 0.45f),
-    PLAY(R.raw.sfx_play, 1.00f);
-
-    companion object {
-        fun hit(j: Judgement): Sound = when (j) {
-            Judgement.PERFECT -> HIT_PERFECT
-            Judgement.GREAT -> HIT_GREAT
-            Judgement.GOOD -> HIT_GOOD
-            Judgement.MISS -> MISS
-        }
-    }
+    PLAY(R.raw.sfx_play, 1.00f)
 }
 
 object Sfx {
@@ -51,9 +42,8 @@ object Sfx {
     private val ready = BooleanArray(Sound.entries.size)
     private val lastAt = LongArray(Sound.entries.size)
 
-    /** The player's effects volume, 0..1, and whether notes make a sound. */
+    /** The player's effects volume, 0..1. */
     @Volatile var volume = 0.8f
-    @Volatile var hitSounds = true
 
     fun init(context: Context) {
         if (pool != null) return
@@ -78,7 +68,6 @@ object Sfx {
 
     fun apply(s: GameSettings) {
         volume = s.effectsVolume
-        hitSounds = s.hitSounds
     }
 
     /**
@@ -88,7 +77,6 @@ object Sfx {
     fun play(s: Sound, rate: Float = 1f, level: Float = 1f, gapMs: Long = 25L) {
         val p = pool ?: return
         if (!ready[s.ordinal]) return
-        if (s.hit && !hitSounds) return
         val v = (s.gain * level * volume).coerceIn(0f, 1f)
         if (v <= 0.001f) return
         val now = SystemClock.uptimeMillis()

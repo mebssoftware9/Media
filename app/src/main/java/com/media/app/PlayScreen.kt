@@ -234,9 +234,7 @@ private fun BoardView(
         }
         run.onEvent = { e ->
             board.onEvent(e)
-            // The landing's sound, the moment it is judged.
-            if (e.hold) Sfx.play(Sound.HOLD_DONE)
-            else Sfx.play(Sound.hit(e.judgement), gapMs = if (e.judgement == Judgement.MISS) 90L else 25L)
+            // No sound on a landing (it fought the song); a miss dips the music a little.
             if (e.judgement == Judgement.MISS) duck[0] = 1f
             if (settings.haptics && e.judgement != Judgement.MISS && !e.hold) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }

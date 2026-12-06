@@ -102,11 +102,6 @@ fun SettingsScreen(onCalibrate: () -> Unit, onTab: (Tab) -> Unit) {
                     Level("Music", "The last level's song, in the menus.", s.musicVolume) { progress.update(s.copy(musicVolume = it)) }
                     Divider()
                     Level("Effects", "The count-in, milestones, the finale, the results.", s.effectsVolume, onDone = { Sfx.play(Sound.STAR) }) { progress.update(s.copy(effectsVolume = it)) }
-                    Divider()
-                    Toggle("Hit sounds", s.hitSounds, "A sound on every note you hit.") {
-                        progress.update(s.copy(hitSounds = it))
-                        if (it) Sfx.play(Sound.HIT_PERFECT)
-                    }
                 }
                 Group("Audio timing") {
                     Setting("Offset", "Positive when the music reaches you late, as with Bluetooth.") {

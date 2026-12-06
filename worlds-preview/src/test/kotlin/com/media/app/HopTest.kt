@@ -125,6 +125,72 @@ class HopTest {
     }
 
     @Test
+    fun missingEveryTileLosesTheRun() = each { name, d, _, path ->
+        // Always steered away from the tile: life empties on the miss that takes it to zero,
+        // Easy's ninth tile in a row, Normal's seventh, Hard's fifth.
+        val away = play(path, d) { h, t -> h.place(if (h.ideal(t) > 0) -Hopper.LIMIT else Hopper.LIMIT) }
+        val fatal = Math.ceil((1.0 - 1e-4) / Run.drain(d)).toInt()
+        assertTrue("$name: lost", away.lost)
+        assertEquals("$name: lost on tile $fatal", path.pads[fatal - 1].timeMs, away.lostAtMs, 0.5f)
+        assertEquals("$name: life empty", 0f, away.life, 0f)
+        // Standing still lands the middle columns now and then, and loses all the same.
+        val still = play(path, d) { _, _ -> }
+        println("$name standing still: lost at ${"%.1f".format(still.lostAtMs / 1000f)} s")
+        assertTrue("$name: standing still is lost", still.lost)
+    }
+
+    @Test
+    fun playingWellNeverLoses() = each { name, d, _, path ->
+        val perfect = play(path, d) { h, t -> h.place(h.ideal(t)) }
+        assertTrue("$name: perfect play not lost", !perfect.lost)
+        assertEquals("$name: perfect play keeps full life", 1f, perfect.life, 0f)
+        // A tile in ten missed, the rest Perfect: never empty.
+        val tenth = play(path, d) { h, t ->
+            val i = h.lastAt(t) + 1
+            h.place(if (i % 10 == 9) (if (h.ideal(t) > 0) -Hopper.LIMIT else Hopper.LIMIT) else h.ideal(t))
+        }
+        println("$name one in ten missed: ${tenth.miss} misses, life ${"%.2f".format(tenth.life)}, lost ${tenth.lost}")
+        assertTrue("$name: one in ten missed is not lost", !tenth.lost)
+    }
+
+    @Test
+    fun aLostRunIsTakenUpAgainWhereItWasLeft() = each { name, d, _, path ->
+        val pads = path.pads
+        val clean = play(path, d) { h, t -> h.place(h.ideal(t)) }
+        // Perfect to tile 120, then still until the run is lost.
+        val run = Run(path.chart, d)
+        val hop = Hopper(path, run, d)
+        var t = pads.first().timeMs - 2000f
+        while (!run.lost) {
+            if (hop.lastAt(t) < 120) hop.place(hop.ideal(t))
+            hop.step(t); run.update(t)
+            t += 1000f / 60f
+        }
+        assertTrue("$name: misses before taking it up", run.miss > 0)
+        // Taken up again at the last tile it can be at or before tile 121, from four beats before the tile ahead of it.
+        val r = (121 downTo 1).first { hop.resumable(it) }
+        run.rewind(pads[r].timeMs)
+        hop.resumeAt(r)
+        assertTrue("$name: no longer lost", !run.lost)
+        assertEquals("$name: life full", 1f, run.life, 0f)
+        assertEquals("$name: carried until the tile before", pads[r - 1].timeMs, hop.carryUntil, 0f)
+        assertEquals("$name: nothing missed before tile $r", 0, run.miss)
+        t = pads[r - 1].timeMs - 4 * 500f
+        val end = path.chart.lastMs + 1000f
+        while (t < end) {
+            // The finger is ignored while carried: steer it away, the orb stays on the path.
+            if (!hop.carryUntil.isNaN()) hop.steer(1f, t) else hop.place(hop.ideal(t))
+            hop.step(t); run.update(t)
+            t += 1000f / 60f
+        }
+        run.finish()
+        assertEquals("$name: every tile judged once", run.total, run.judged)
+        assertEquals("$name: all Perfect after taking it up", run.total, run.perfect)
+        assertEquals("$name: the score a clean run makes", clean.score, run.score)
+        assertEquals("$name: one continue", 1, run.continues)
+    }
+
+    @Test
     fun aLittleOffIsGreatNotPerfect() = each { name, d, _, path ->
         val rnd = java.util.Random(3)
         var off = 0f

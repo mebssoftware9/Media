@@ -17,7 +17,12 @@ import kotlin.math.min
 //  100, 200, 500), up to x2.
 //
 //  LIGHT is how alive the arena is: playing well lights it, misses dim it.
-//  It never ends a run; every run plays to the end and the results.
+//
+//  LIFE ends a run: a missed tile takes a step of it (an eighth on Easy, a
+//  sixth on Normal, a fifth on Hard), every landing gives some back. Empty,
+//  the orb falls and the run is lost: lostAtMs. Lost runs can be taken up
+//  again (rewind): back to just before a chosen moment, the tiles from there
+//  unplayed again, the score and the rest as they stood then, life full.
 //
 //  In the hop (Hop.kt) the orb comes down on the beat by itself: a note is
 //  judged by where it lands (land), not when, so a hop run keeps no timing.
@@ -93,6 +98,24 @@ class Run(val chart: Chart, val diff: Difficulty) {
     var lastJudgedMs = 0f
         private set
 
+    /** 1 full, 0 gone: misses drain it, landings fill it back. */
+    var life = 1f
+        private set
+    /** The song time the run was lost (life ran out); NaN while it goes on. */
+    var lostAtMs = Float.NaN
+        private set
+    val lost: Boolean get() = !lostAtMs.isNaN()
+    /** How many times a lost run was taken up again. */
+    var continues = 0
+        private set
+
+    /** The run as it stood before the first note at each note time: where a lost run can be taken up again. */
+    private class Mark(
+        val atMs: Float, val score: Long, val combo: Int, val maxCombo: Int, val counts: IntArray,
+        val early: Int, val late: Int, val offsetCount: Int, val valueSum: Float, val light: Float, val paceNext: Int
+    )
+    private val marks = ArrayList<Mark>()
+
     /** The score at every 5% of the chart, for the next run's pace. */
     val pace = LongArray(PACE_POINTS)
     private var paceNext = 0
@@ -150,8 +173,14 @@ class Run(val chart: Chart, val diff: Difficulty) {
     fun release(lane: Int, atMs: Float) {
         val idx = holding[lane]
         if (idx < 0) return
-        holding[lane] = -1
         val n = notes[idx]
+        // The ticks held since the last frame, up to the moment it was let go: whatever the frame rate.
+        val until = min(atMs, n.endMs)
+        while (holdTickMs[lane] + HOLD_TICK_MS <= until) {
+            holdTickMs[lane] += HOLD_TICK_MS
+            addPoints(HOLD_TICK_POINTS, until)
+        }
+        holding[lane] = -1
         if (atMs >= n.endMs - HOLD_GRACE_MS) completeHold(lane, idx) else holdState[idx] = 3
     }
 
@@ -219,10 +248,15 @@ class Run(val chart: Chart, val diff: Difficulty) {
         holdState[idx] = 2
         addPoints(HOLD_DONE_POINTS, notes[idx].endMs)
         light = min(1f, light + 0.02f)
+        life = min(1f, life + 0.02f)
         onEvent?.invoke(HitEvent(lane, Judgement.PERFECT, 0f, notes[idx].voice, true))
     }
 
     private fun judge(idx: Int, j: Judgement, offset: Float, nowMs: Float, timed: Boolean = true) {
+        val at = notes[idx].timeMs
+        if (marks.isEmpty() || marks.last().atMs < at) {
+            marks.add(Mark(at, score, combo, maxCombo, counts.copyOf(), early, late, offsetCount, valueSum, light, paceNext))
+        }
         results[idx] = j
         counts[j.ordinal]++
         valueSum += j.value
@@ -231,7 +265,10 @@ class Run(val chart: Chart, val diff: Difficulty) {
         if (j == Judgement.MISS) {
             combo = 0
             light = max(0f, light - when (diff) { Difficulty.EASY -> 0.04f; Difficulty.NORMAL -> 0.06f; Difficulty.HARD -> 0.085f })
+            life = max(0f, life - drain(diff))
+            if (life <= 0.0001f && !lost) { life = 0f; lostAtMs = at }
         } else {
+            life = min(1f, life + when (j) { Judgement.PERFECT -> 0.05f; Judgement.GREAT -> 0.04f; else -> 0.02f })
             combo++
             if (combo > maxCombo) maxCombo = combo
             if (timed) {
@@ -242,6 +279,35 @@ class Run(val chart: Chart, val diff: Difficulty) {
             addPoints(j.points, nowMs)
         }
         onEvent?.invoke(HitEvent(n.lane, j, offset, n.voice, false))
+    }
+
+    /**
+     * Takes a lost run up again from [atMs]: every note from the first at or
+     * after it is unplayed again; the score, combo, counts and light are as
+     * they stood just before it; life is full.
+     */
+    fun rewind(atMs: Float) {
+        val k = marks.indexOfFirst { it.atMs >= atMs }
+        if (k >= 0) {
+            val m = marks[k]
+            score = m.score; combo = m.combo; maxCombo = m.maxCombo
+            m.counts.copyInto(counts)
+            early = m.early; late = m.late; offsetCount = m.offsetCount; valueSum = m.valueSum
+            light = m.light; paceNext = m.paceNext
+            while (marks.size > k) marks.removeAt(marks.size - 1)
+            for (i in notes.indices) if (notes[i].timeMs >= m.atMs) { results[i] = null; holdState[i] = 0 }
+        }
+        for (l in 0 until 4) {
+            holding[l] = -1
+            val list = lanes[l]
+            var i = 0
+            while (i < list.size && results[list[i]] != null) i++
+            ptr[l] = i
+        }
+        lastJudgedMs = min(lastJudgedMs, atMs)
+        life = 1f
+        lostAtMs = Float.NaN
+        continues++
     }
 
     /** The combo's multiplier now. */
@@ -259,6 +325,9 @@ class Run(val chart: Chart, val diff: Difficulty) {
     val miss: Int get() = counts[3]
 
     companion object {
+        /** A miss's cost in life, from full: Easy survives eight tiles missed running, Normal six, Hard four. */
+        fun drain(d: Difficulty): Float = when (d) { Difficulty.EASY -> 0.12f; Difficulty.NORMAL -> 0.16f; Difficulty.HARD -> 0.2f }
+
         const val PACE_POINTS = 21
         const val HOLD_GRACE_MS = 160f
         const val HOLD_TICK_MS = 100f

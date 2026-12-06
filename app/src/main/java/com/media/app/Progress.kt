@@ -32,17 +32,15 @@ class GameSettings(
     /** The menus' music (the last level's song), 0..1; 0 is off. */
     val musicVolume: Float = 0.6f,
     /** The game's sounds, 0..1. */
-    val effectsVolume: Float = 0.8f,
-    /** A sound on every note hit. */
-    val hitSounds: Boolean = true
+    val effectsVolume: Float = 0.8f
 ) {
     fun lookMs(d: Difficulty): Float = d.lookMs * 5f / speed.coerceIn(1, 10)
 
     fun copy(
         offsetMs: Int = this.offsetMs, speed: Int = this.speed, haptics: Boolean = this.haptics,
         effects: Boolean = this.effects, reducedFlash: Boolean = this.reducedFlash, difficulty: Difficulty = this.difficulty,
-        musicVolume: Float = this.musicVolume, effectsVolume: Float = this.effectsVolume, hitSounds: Boolean = this.hitSounds
-    ) = GameSettings(offsetMs, speed, haptics, effects, reducedFlash, difficulty, musicVolume, effectsVolume, hitSounds)
+        musicVolume: Float = this.musicVolume, effectsVolume: Float = this.effectsVolume
+    ) = GameSettings(offsetMs, speed, haptics, effects, reducedFlash, difficulty, musicVolume, effectsVolume)
 }
 
 /** A level's best on one difficulty. */
@@ -126,7 +124,6 @@ class Progress private constructor(context: Context) : Records {
             .putBoolean("reducedFlash", s.reducedFlash)
             .putString("difficulty", s.difficulty.name)
             .putFloat("musicVolume", s.musicVolume).putFloat("effectsVolume", s.effectsVolume)
-            .putBoolean("hitSounds", s.hitSounds)
             .apply()
         Sfx.apply(s)
     }
@@ -274,7 +271,7 @@ class Progress private constructor(context: Context) : Records {
         prefs.getInt("offset", 0), prefs.getInt("speed", 5), prefs.getBoolean("haptics", true),
         prefs.getBoolean("effects", true), prefs.getBoolean("reducedFlash", false),
         runCatching { Difficulty.valueOf(prefs.getString("difficulty", "NORMAL")!!) }.getOrDefault(Difficulty.NORMAL),
-        prefs.getFloat("musicVolume", 0.6f), prefs.getFloat("effectsVolume", 0.8f), prefs.getBoolean("hitSounds", true)
+        prefs.getFloat("musicVolume", 0.6f), prefs.getFloat("effectsVolume", 0.8f)
     )
 
     private fun loadProfile() = Profile(
