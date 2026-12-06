@@ -102,7 +102,7 @@ fun ResultsScreen(outcome: Outcome, onReplay: () -> Unit, onNext: (CampaignLevel
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(Modifier.height(18.dp))
-            Label("Level ${outcome.level.campaign.code} · ${outcome.diff.label}", color = Ink.ElectricBright, style = Type.LabelBig)
+            Label("Level ${outcome.level.campaign.code} · ${outcome.diff.label}", color = Ink.Cyan, style = Type.LabelBig)
             Spacer(Modifier.height(6.dp))
             Text(outcome.level.campaign.title.uppercase(), style = Type.Hero.copy(letterSpacing = 0.04.em))
             Spacer(Modifier.height(4.dp))

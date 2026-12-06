@@ -85,7 +85,7 @@ fun SettingsScreen(onCalibrate: () -> Unit, onTab: (Tab) -> Unit) {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Ink.Midnight, Ink.Ground)))) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
-                Label("Your game", color = Ink.ElectricBright, style = Type.LabelBig)
+                Label("Your game", color = Ink.Cyan, style = Type.LabelBig)
                 Spacer(Modifier.height(4.dp))
                 Text("Settings", style = Type.Hero)
             }

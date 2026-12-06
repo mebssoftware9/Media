@@ -59,7 +59,7 @@ fun HubScreen(onTab: (Tab) -> Unit) {
             PlayerBar(progress, onSettings = null)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                 Spacer(Modifier.height(6.dp))
-                Label("Player hub", color = Ink.ElectricBright, style = Type.LabelBig)
+                Label("Player hub", color = Ink.Cyan, style = Type.LabelBig)
                 Spacer(Modifier.height(4.dp))
                 Text("Your music universe", style = Type.Title)
                 Spacer(Modifier.height(14.dp))

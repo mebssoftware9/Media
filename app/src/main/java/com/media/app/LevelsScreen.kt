@@ -57,7 +57,7 @@ import androidx.compose.ui.unit.sp
 //  LEVELS - the campaign: every level as a card on one path, and a level's
 //  own screen before it is played
 //
-//  A card shows the blueprint's facts: song, artist, duration, the world,
+//  A card shows the blueprint's facts: song, duration, the world,
 //  the difficulties, its stars and best, how it unlocks and whether its
 //  files are here (Ready) or still to come.
 // ============================================================================
@@ -74,7 +74,7 @@ fun LevelsScreen(onOpen: (CampaignLevel) -> Unit, onTab: (Tab) -> Unit) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
-                    Label("Campaign", color = Ink.ElectricBright, style = Type.LabelBig)
+                    Label("Campaign", color = Ink.Cyan, style = Type.LabelBig)
                     Spacer(Modifier.height(4.dp))
                     Text("Levels", style = Type.Hero)
                 }
@@ -106,8 +106,10 @@ fun LevelsScreen(onOpen: (CampaignLevel) -> Unit, onTab: (Tab) -> Unit) {
 private fun PathLink(lit: Boolean) {
     Canvas(Modifier.fillMaxWidth().height(26.dp)) {
         val x = 52.dp.toPx()
+        if (lit) drawLine(Ink.Magenta.copy(alpha = 0.35f), Offset(x, 0f), Offset(x, size.height), strokeWidth = 9.dp.toPx())
         drawLine(
-            if (lit) Ink.Electric else Ink.Faint.copy(alpha = 0.5f), Offset(x, 0f), Offset(x, size.height),
+            if (lit) Brush.verticalGradient(listOf(Ink.Cyan, Ink.Magenta)) else Brush.verticalGradient(listOf(Ink.Faint.copy(alpha = 0.5f), Ink.Faint.copy(alpha = 0.5f))),
+            Offset(x, 0f), Offset(x, size.height),
             strokeWidth = 3.dp.toPx(), pathEffect = if (lit) null else PathEffect.dashPathEffect(floatArrayOf(8f, 8f))
         )
     }
@@ -130,7 +132,7 @@ private fun LevelCard(l: CampaignLevel, open: Boolean, progress: Progress, onCli
                     Box(
                         Modifier.size(40.dp).clip(CircleShape).background(if (open) Brush.linearGradient(listOf(c, Color(l.world.secondary))) else Brush.linearGradient(listOf(Ink.Raised, Ink.Raised))).border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape),
                         contentAlignment = Alignment.Center
-                    ) { Text(l.code, style = Type.Strong.copy(fontWeight = FontWeight(900), color = if (open) Color.White else Ink.Dim)) }
+                    ) { Text(l.code, style = Type.Number.copy(fontSize = 17.sp, color = if (open) Color.White else Ink.Dim)) }
                 }
                 Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) {
                     when {
@@ -148,7 +150,7 @@ private fun LevelCard(l: CampaignLevel, open: Boolean, progress: Progress, onCli
                         Spacer(Modifier.height(2.dp))
                         Text(l.world.look, style = Type.Small.copy(color = Ink.Faint))
                     }
-                    Stars(progress.stars(l.number), 16.dp, gap = 3.dp)
+                    Stars(progress.stars(l.number), 20.dp, gap = 4.dp)
                 }
                 Spacer(Modifier.height(10.dp))
                 if (m != null) {
@@ -232,13 +234,13 @@ private fun Download(l: CampaignLevel, verb: String, row: OnlineLevel?) {
 private fun DiffPill(d: Difficulty, rec: LevelRecord?) {
     val c = Ink.difficulty(d)
     Row(
-        Modifier.clip(RoundedCornerShape(8.dp)).background(c.copy(alpha = 0.12f)).border(1.dp, c.copy(alpha = 0.35f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
+        Modifier.clip(RoundedCornerShape(10.dp)).background(c.copy(alpha = 0.16f)).border(1.5.dp, c.copy(alpha = 0.75f), RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(d.label.uppercase(), style = Type.Label.copy(fontSize = 10.sp, color = c))
+        Text(d.label.uppercase(), style = Type.Label.copy(fontSize = 11.sp, color = c))
         if (rec != null) {
             Spacer(Modifier.width(5.dp))
-            Stars(rec.stars, 8.dp, gap = 1.dp)
+            Stars(rec.stars, 10.dp, gap = 1.dp)
         }
     }
 }
@@ -273,7 +275,7 @@ fun LevelScreen(level: CampaignLevel, onPlay: (Difficulty) -> Unit, onBack: () -
         }
         Column(Modifier.padding(horizontal = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("Level ${level.code}", color = Ink.ElectricBright, style = Type.LabelBig)
+                Label("Level ${level.code}", color = Ink.Cyan, style = Type.LabelBig)
                 Spacer(Modifier.width(10.dp))
                 Text(level.world.look, style = Type.Small.copy(color = Ink.Dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

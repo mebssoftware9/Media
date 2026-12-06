@@ -162,7 +162,7 @@ private fun Preparing(level: CampaignLevel, diff: Difficulty, failed: Boolean, o
     val pulse by rememberInfiniteTransition(label = "prep").animateFloat(0.35f, 1f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "prep")
     Box(Modifier.fillMaxSize().background(Ink.Ground), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
-            Label("Level ${level.code}", color = Ink.ElectricBright, style = Type.LabelBig)
+            Label("Level ${level.code}", color = Ink.Cyan, style = Type.LabelBig)
             Spacer(Modifier.height(8.dp))
             Text(level.title.uppercase(), style = Type.Hero.copy(letterSpacing = 0.04.em))
             Spacer(Modifier.height(6.dp))
@@ -461,7 +461,7 @@ internal fun PauseCard(level: LoadedLevel, diff: Difficulty, run: Run, nowMs: Fl
     ) {
         Panel(Modifier.widthIn(max = 360.dp).fillMaxWidth().padding(24.dp), padding = 22.dp) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Label("Level ${level.campaign.code} · ${diff.label}", color = Ink.ElectricBright, style = Type.LabelBig)
+                Label("Level ${level.campaign.code} · ${diff.label}", color = Ink.Cyan, style = Type.LabelBig)
                 Text("PAUSED", style = Type.Hero.copy(letterSpacing = 0.12.em))
                 Column(Modifier.fillMaxWidth()) {
                     Meter((nowMs / level.manifest.durationMs).coerceIn(0f, 1f), Modifier.fillMaxWidth(), height = 5.dp)
