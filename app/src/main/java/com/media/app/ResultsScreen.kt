@@ -203,11 +203,32 @@ private fun Rewards(r: Reward, k: Float) {
                     Meter(into.toFloat() / need, Modifier.fillMaxWidth(), height = 5.dp)
                 }
             }
+            if (r.coins > 0) CoinsLine(r, k)
             if (r.streakGrew) RewardLine(Icons.Rounded.LocalFireDepartment, "Streak: ${r.streak} day${if (r.streak == 1) "" else "s"}", Ink.Amber)
             for (c in r.challengesDone) RewardLine(Icons.Rounded.TaskAlt, "Challenge complete · ${c.title}", Ink.Good, "+${c.xp} XP")
             for (a in r.achievements) RewardLine(Icons.Rounded.EmojiEvents, "Achievement · ${a.title}", Ink.Gold)
             for (l in r.unlocked) RewardLine(Icons.Rounded.LockOpen, "Unlocked · Level ${l.code} ${l.title}", Ink.Violet, if (!Campaign.here(l)) (if (Online.catalogue.containsKey(l.number)) "Download it in Levels" else "Coming soon") else null)
         }
+    }
+}
+
+/** The coins the run earned, and the next orb they go towards. */
+@Composable
+private fun CoinsLine(r: Reward, k: Float) {
+    val progress = Progress.get(androidx.compose.ui.platform.LocalContext.current)
+    val p = progress.profile
+    val next = OrbSkin.entries.firstOrNull { !progress.owns(it) && p.level >= it.minLevel }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        CoinIcon(30.dp)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Coins · %,d".format(p.coins), style = Type.Strong.copy(fontSize = 14.sp))
+            if (next != null) Text(
+                if (p.coins >= next.price) "Enough for the ${next.title} orb" else "${next.title} orb: ${"%,d".format(next.price - p.coins)} to go",
+                style = Type.Small.copy(color = Ink.Faint, fontSize = 12.sp), maxLines = 1
+            )
+        }
+        Text("+${(r.coins * k).toInt()}", style = Type.Strong.copy(color = Color(0xFFFFE6A8), fontWeight = FontWeight(900)))
     }
 }
 

@@ -104,7 +104,8 @@ class Board(
     private val density: Float,
     private val measurer: TextMeasurer,
     val showHowTo: Boolean,
-    private val art: WorldArt?
+    private val art: WorldArt?,
+    private val orb: OrbSkin = OrbSkin.MIDNIGHT
 ) {
     val run: Run = hopper.run
     private val pads = hopper.pads
@@ -114,6 +115,7 @@ class Board(
     private val calm = settings.reducedFlash
     val world = World.of(level.worldId)
     private val look = HopLook.of(world)
+    private val trail = OrbArt.trail(orb, look.accent, look.glow)
     val signal = ArenaSignal()
     private val glows = Glows()
     private val path = Path()
@@ -919,7 +921,7 @@ class Board(
             val z = (tt - now) * v
             proj(trX[i], z, trH[i] + ORB_R)
             val f = k / trailN.toFloat()
-            glows.draw(this, px, py, R * pk * (0.5f + 0.9f * f), R * pk * (0.5f + 0.9f * f), look.accent.toArgbInt(), 0.32f * f * a)
+            glows.draw(this, px, py, R * pk * (0.5f + 0.9f * f), R * pk * (0.5f + 0.9f * f), trail.toArgbInt(), 0.32f * f * a)
         }
         proj(hopper.x, 0f, height + ORB_R)
         val cx = px
@@ -929,20 +931,10 @@ class Board(
         val ry = R * (1f - 0.18f * sq)
         val oy = cy + (R - ry)
         glows.draw(this, cx, oy, R * 3.2f, R * 3.2f, look.glow.toArgbInt(), (0.45f + 0.3f * signal.beat) * a)
-        drawOval(
-            Brush.radialGradient(listOf(Color(0xFF4A3C99), Color(0xFF1A1048), Color(0xFF07051A)), Offset(cx - rx * 0.3f, oy - ry * 0.35f), R * 1.45f),
-            Offset(cx - rx, oy - ry), Size(rx * 2f, ry * 2f), alpha = a
-        )
-        drawOval(
-            Brush.sweepGradient(listOf(look.accent, look.glow, Color.White, look.accent), Offset(cx, oy)),
-            Offset(cx - rx, oy - ry), Size(rx * 2f, ry * 2f), alpha = a, style = Stroke(R * 0.14f)
-        )
-        // The shine.
-        drawOval(Color.White.copy(alpha = 0.85f * a), Offset(cx - rx * 0.6f, oy - ry * 0.7f), Size(rx * 0.55f, ry * 0.34f))
-        drawCircle(Color.White.copy(alpha = 0.7f * a), R * 0.07f, Offset(cx + rx * 0.35f, oy + ry * 0.4f))
+        OrbArt.draw(this, orb, cx, oy, rx, ry, a, now / 1000f, signal.beat, look.accent, look.glow)
         // Its heart, brighter as the combo climbs.
         val heart = (0.15f + 0.12f * signal.tier + 0.4f * signal.hit).coerceAtMost(0.9f)
-        glows.draw(this, cx, oy, R * 0.9f, R * 0.9f, look.accent.toArgbInt(), heart * a)
+        glows.draw(this, cx, oy, R * 0.9f, R * 0.9f, trail.toArgbInt(), heart * a * (if (orb == OrbSkin.MIDNIGHT) 1f else 0.6f))
     }
 
     private fun drawSparks(ds: DrawScope) {

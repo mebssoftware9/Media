@@ -107,4 +107,32 @@ class CampaignTest {
         assertEquals(mapOf("c" to true, "d" to null), v["b"])
         assertEquals(emptyList<Any>(), v["e"])
     }
+
+    private fun summary(d: Difficulty, accuracy: Float, miss: Int, completed: Boolean = true) =
+        RunSummary(1, d, 0L, accuracy, 0, 0, 0, 0, miss, completed)
+
+    @Test
+    fun coins() {
+        // A quit run earns nothing; harder charts, stars, new stars and a clean run earn more.
+        assertEquals(0, Coins.forRun(summary(Difficulty.HARD, 1f, 0, completed = false), 3))
+        assertEquals(15, Coins.forRun(summary(Difficulty.EASY, 0.5f, 4), 0))
+        assertEquals(20 + 30 + 75 + 15, Coins.forRun(summary(Difficulty.NORMAL, 0.99f, 0), 3))
+        assertEquals(30 + 20, Coins.forRun(summary(Difficulty.HARD, 0.9f, 2), 0))
+        // A three-star Normal run is enough for the first orb that costs anything in a couple of tries.
+        val first = OrbSkin.entries.first { !it.free }
+        assertTrue(Coins.welcome(0) + Coins.forRun(summary(Difficulty.NORMAL, 0.96f, 1), 3) >= first.price)
+        assertEquals(100 + 25 * 7, Coins.welcome(7))
+    }
+
+    @Test
+    fun orbs() {
+        // One free orb, the first; the rest dearer down the list, the last ones behind player levels.
+        assertEquals(listOf(OrbSkin.MIDNIGHT), OrbSkin.entries.filter { it.free })
+        assertEquals(OrbSkin.entries.map { it.price }.sorted(), OrbSkin.entries.map { it.price })
+        assertEquals(null, Coins.missing(OrbSkin.SATURN, 150, 1))
+        assertEquals("40 more coins", Coins.missing(OrbSkin.SATURN, 110, 1))
+        assertEquals("Player level 3", Coins.missing(OrbSkin.DISCO, 5000, 2))
+        assertEquals(null, Coins.missing(OrbSkin.DISCO, 650, 3))
+        for (s in OrbSkin.entries) assertTrue(s.title.isNotBlank() && s.look.isNotBlank())
+    }
 }

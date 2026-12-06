@@ -276,7 +276,7 @@ fun Stars(earned: Int, size: Dp, modifier: Modifier = Modifier, of: Int = 3, gap
 
 /** Easy, Normal, Hard: three buttons, the chosen one lit in neon cyan, with the stars earned on each. */
 @Composable
-fun DifficultyPicker(selected: Difficulty, onSelect: (Difficulty) -> Unit, modifier: Modifier = Modifier, stars: (Difficulty) -> Int = { 0 }) {
+fun DifficultyPicker(selected: Difficulty, onSelect: (Difficulty) -> Unit, modifier: Modifier = Modifier, stars: ((Difficulty) -> Int)? = null) {
     Row(modifier.height(64.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         for (d in Difficulty.entries) {
             val on = d == selected
@@ -298,8 +298,11 @@ fun DifficultyPicker(selected: Difficulty, onSelect: (Difficulty) -> Unit, modif
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(d.label.uppercase(), style = Type.LabelBig.copy(fontSize = 16.sp, color = if (on) Color.White else Ink.Dim))
-                Spacer(Modifier.height(4.dp))
-                Stars(stars(d), 13.dp, gap = 2.dp)
+                // A level's best on it; none where there is no level (Settings).
+                if (stars != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Stars(stars(d), 13.dp, gap = 2.dp)
+                }
             }
         }
     }

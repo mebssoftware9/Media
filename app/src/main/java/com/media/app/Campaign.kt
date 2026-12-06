@@ -24,7 +24,7 @@ enum class World(
     val deep: Int
 ) {
     DEEP_IMPACT("deep-impact", "Deep Impact", "Neon city under a giant record", 0xFF2E7BFF.toInt(), 0xFF8B5CFF.toInt(), 0xFF040A22.toInt()),
-    VOID("void", "Void", "Crystal peaks round a cosmic portal", 0xFF9D5CFF.toInt(), 0xFF4D7CFF.toInt(), 0xFF0D0620.toInt()),
+    VOID("void", "Void", "Crystal peaks around a cosmic portal", 0xFF9D5CFF.toInt(), 0xFF4D7CFF.toInt(), 0xFF0D0620.toInt()),
     OVERLOAD("overload", "Overload", "Amber skies over the ruins", 0xFFFFA62B.toInt(), 0xFFFF5A36.toInt(), 0xFF1A0B04.toInt()),
     FROSTLINE("frostline", "Frostline", "Frozen peaks under a cyan moon", 0xFF3EE6FF.toInt(), 0xFFA9F3FF.toInt(), 0xFF031820.toInt()),
     AFTERSHOCK("aftershock", "Aftershock", "Crimson ruins after the storm", 0xFFFF4D6D.toInt(), 0xFFFFC857.toInt(), 0xFF1A050B.toInt()),
@@ -173,7 +173,7 @@ enum class Challenge(val title: String, val text: String, val target: Int, val x
     ACCURACY("Precision run", "Complete any song with at least 90% accuracy", 1, 150),
     COMBO("Hundred streak", "Reach a 100-note combo", 100, 150),
     CLEAN("Clean sheet", "Complete a song without a miss", 1, 200),
-    PERFECTS("Fifty perfect", "Hit 50 Perfect notes today", 50, 120),
+    PERFECTS("Fifty Perfects", "Land 50 Perfects today", 50, 120),
     HARD("Go hard", "Complete a Hard chart", 1, 200);
 
     /** How far one run moves this challenge: added for PERFECTS, the best value otherwise. */
@@ -250,5 +250,51 @@ object Leveling {
         val base = 60f + 240f * r.accuracy
         val k = when (r.difficulty) { Difficulty.EASY -> 1f; Difficulty.NORMAL -> 1.3f; Difficulty.HARD -> 1.7f }
         return (base * k).toInt() + 100 * newStars
+    }
+}
+
+// --------------------------------------------------------------- orbs -----
+
+/**
+ * An orb to hop with. The first is the player's from the start; the rest
+ * are bought with coins earned by playing, never with money. A few also
+ * wait for a player level, so the best of them are worth working towards.
+ */
+enum class OrbSkin(val title: String, val look: String, val price: Int, val minLevel: Int = 1) {
+    MIDNIGHT("Midnight", "Night glass in a neon rim", 0),
+    SATURN("Saturn", "A ringed planet of sunset bands", 150),
+    FROST("Frost", "Faceted ice, lit from inside", 250),
+    MAGMA("Magma", "Black rock, cracked with fire", 350),
+    GALAXY("Galaxy", "A spiral of stars, turning", 500),
+    DISCO("Disco", "A mirror ball for the drop", 650, minLevel = 3),
+    PULSE("Pulse", "A speaker that thumps on the beat", 800, minLevel = 4),
+    GOLD("Golden Record", "Gold grooves, for the dedicated", 1200, minLevel = 6);
+
+    val free: Boolean get() = price == 0
+}
+
+/** Coins: earned by finishing songs, by stars, by the day's challenges and by achievements. */
+object Coins {
+    /** A finished run: more on harder charts, more for each star, most for a star never earned before. */
+    fun forRun(r: RunSummary, newStars: Int): Int {
+        if (!r.completed) return 0
+        val base = when (r.difficulty) { Difficulty.EASY -> 15; Difficulty.NORMAL -> 20; Difficulty.HARD -> 30 }
+        return base + 10 * r.stars + 25 * newStars + (if (r.noMiss) 15 else 0)
+    }
+
+    /** A daily challenge done: a quarter of its XP. */
+    fun forChallenge(c: Challenge): Int = c.xp / 4
+
+    /** An achievement unlocked. */
+    const val ACHIEVEMENT = 50
+
+    /** What a player starts with: 100, and 25 for each star earned before coins came in. */
+    fun welcome(starsSoFar: Int): Int = 100 + 25 * starsSoFar
+
+    /** What [skin] still needs: null when it can be bought now with [coins] at player [level]. */
+    fun missing(skin: OrbSkin, coins: Int, level: Int): String? = when {
+        level < skin.minLevel -> "Player level ${skin.minLevel}"
+        coins < skin.price -> "${skin.price - coins} more coins"
+        else -> null
     }
 }

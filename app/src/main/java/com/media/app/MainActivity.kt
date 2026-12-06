@@ -119,6 +119,8 @@ private sealed interface Screen {
     class Play(val level: CampaignLevel, val diff: Difficulty, val n: Int, val autoplay: Boolean = false, val pauseAt: Float = Float.NaN, val loseAt: Float = Float.NaN) : Screen
     class Results(val outcome: Outcome) : Screen
     data object Calibrate : Screen
+    /** The orb collection, and the tab to go back to. */
+    class Orbs(val from: Tab) : Screen
 }
 
 @Composable
@@ -137,6 +139,7 @@ private fun GameApp(launch: DebugLaunch?) {
             "hub" -> Screen.Tabbed(Tab.HUB)
             "settings" -> Screen.Tabbed(Tab.SETTINGS)
             "calibrate" -> Screen.Calibrate
+            "orbs" -> Screen.Orbs(Tab.HOME)
             "level" -> Screen.Level(l)
             "play" -> { plays++; progress.played(l.number); Screen.Play(l, launch.diff ?: progress.settings.difficulty, plays, launch.autoplay, launch.pauseAt, launch.loseAt) }
             else -> Screen.Tabbed(Tab.HOME)
@@ -153,7 +156,7 @@ private fun GameApp(launch: DebugLaunch?) {
     // The menus' music: the last level's song; a level's screen plays its own;
     // the results bring it back once the stars are in. Off for a run.
     val musicLevel = when (val s = screen) {
-        is Screen.Tabbed -> Campaign.levels.firstOrNull { it.number == progress.lastLevel && Campaign.here(it) } ?: Campaign.levels.first()
+        is Screen.Tabbed, is Screen.Orbs -> Campaign.levels.firstOrNull { it.number == progress.lastLevel && Campaign.here(it) } ?: Campaign.levels.first()
         is Screen.Level -> s.level
         is Screen.Results -> s.outcome.level.campaign
         else -> null
@@ -165,9 +168,9 @@ private fun GameApp(launch: DebugLaunch?) {
         is Screen.Tabbed -> {
             BackHandler(enabled = s.tab != Tab.HOME) { tab(Tab.HOME) }
             when (s.tab) {
-                Tab.HOME -> HomeScreen(onPlay = { l, d -> play(l, d) }, onTab = ::tab)
+                Tab.HOME -> HomeScreen(onPlay = { l, d -> play(l, d) }, onTab = ::tab, onOrbs = { screen = Screen.Orbs(Tab.HOME) })
                 Tab.LEVELS -> LevelsScreen(onOpen = { screen = Screen.Level(it) }, onTab = ::tab)
-                Tab.HUB -> HubScreen(onTab = ::tab)
+                Tab.HUB -> HubScreen(onTab = ::tab, onOrbs = { screen = Screen.Orbs(Tab.HUB) })
                 Tab.SETTINGS -> SettingsScreen(onCalibrate = { screen = Screen.Calibrate }, onTab = ::tab)
             }
         }
@@ -190,5 +193,6 @@ private fun GameApp(launch: DebugLaunch?) {
             )
         }
         Screen.Calibrate -> CalibrateScreen(onBack = { tab(Tab.SETTINGS) })
+        is Screen.Orbs -> OrbsScreen(onBack = { tab(s.from) })
     }
 }

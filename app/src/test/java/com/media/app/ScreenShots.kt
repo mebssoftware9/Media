@@ -102,11 +102,11 @@ class ScreenShots {
     }
 
     @Composable
-    private fun BoardAt(l: LoadedLevel, d: Difficulty, hop: Hopper, at: Float, hud: Boolean = true, handBack: Float = Float.NaN) {
+    private fun BoardAt(l: LoadedLevel, d: Difficulty, hop: Hopper, at: Float, hud: Boolean = true, handBack: Float = Float.NaN, orb: OrbSkin = OrbSkin.MIDNIGHT) {
         val density = LocalDensity.current
         val measurer = rememberTextMeasurer()
         val art = remember(l) { WorldArt.load(context, World.of(l.manifest.worldId)) }
-        val board = Board(l.manifest, hop, l.bands, GameSettings(), d, density.density, measurer, showHowTo = at < 0f, art = art)
+        val board = Board(l.manifest, hop, l.bands, GameSettings(), d, density.density, measurer, showHowTo = at < 0f, art = art, orb = orb)
         if (!handBack.isNaN()) board.rewound(handBack)
         Box(Modifier.fillMaxSize()) {
             Canvas(Modifier.fillMaxSize()) {
@@ -254,6 +254,25 @@ class ScreenShots {
     }
 
     // The online levels, each in its own world at a busy moment.
+    /** A player with [coins] and enough XP for every orb. */
+    private fun rich(coins: Int) {
+        context.getSharedPreferences("via_campaign", android.content.Context.MODE_PRIVATE).edit()
+            .putInt("coins", coins).putBoolean("coinsGiven", true).putLong("xp", 40_000L).commit()
+    }
+
+    @Test fun orbs() = shot("23-orbs", 1200) { OrbsScreen(onBack = {}) }
+
+    @Test fun orbsOwned() {
+        rich(1500)
+        val p = Progress.get(context)
+        for (s in listOf(OrbSkin.SATURN, OrbSkin.FROST, OrbSkin.DISCO)) check(p.buy(s)) { "could not buy $s" }
+        shot("24-orbs-owned", 1200) { OrbsScreen(onBack = {}) }
+    }
+
+    @Test fun saturnPlay() { val l = level(1); shot("25-orb-saturn") { BoardAt(l, Difficulty.NORMAL, played(l, Difficulty.NORMAL, 52000f, 40), 52000f, orb = OrbSkin.SATURN) } }
+    @Test fun magmaPlay() { val l = downloaded(8); shot("26-orb-magma") { BoardAt(l, Difficulty.HARD, played(l, Difficulty.HARD, 98000f, 40), 98000f, orb = OrbSkin.MAGMA) } }
+    @Test fun galaxyPlay() { val l = downloaded(6); shot("27-orb-galaxy") { BoardAt(l, Difficulty.NORMAL, played(l, Difficulty.NORMAL, 60000f, 40), 60000f, orb = OrbSkin.GALAXY) } }
+
     @Test fun aftershockPlay() = onlineBoard("19-aftershock-play", 5, Difficulty.NORMAL, 75000f)
     @Test fun miragePlay() = onlineBoard("20-mirage-play", 6, Difficulty.NORMAL, 85000f)
     @Test fun reactorPlay() = onlineBoard("21-reactor-hard", 7, Difficulty.HARD, 125000f)

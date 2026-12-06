@@ -92,20 +92,20 @@ fun SettingsScreen(onCalibrate: () -> Unit, onTab: (Tab) -> Unit) {
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Group("Gameplay") {
-                    Setting("Note speed", "How fast notes fall. 5 is each difficulty's own.") {
+                    Setting("Path speed", "How fast the tiles come at you. 5 is the normal speed for each difficulty; higher is faster.") {
                         Stepper("${s.speed}", { progress.update(s.copy(speed = (s.speed - 1).coerceAtLeast(1))) }, { progress.update(s.copy(speed = (s.speed + 1).coerceAtMost(10))) })
                     }
                     Divider()
-                    Setting("Starting difficulty", "What a level opens on.") {}
+                    Setting("Starting difficulty", "The difficulty a level opens on.") {}
                     DifficultyPicker(s.difficulty, { progress.update(s.copy(difficulty = it)) }, Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
                 Group("Sound") {
-                    Level("Music", "The last level's song, in the menus.", s.musicVolume) { progress.update(s.copy(musicVolume = it)) }
+                    Level("Menu music", "The song of the level you played last.", s.musicVolume) { progress.update(s.copy(musicVolume = it)) }
                     Divider()
-                    Level("Effects", "The count-in, milestones, the finale, the results.", s.effectsVolume, onDone = { Sfx.play(Sound.STAR) }) { progress.update(s.copy(effectsVolume = it)) }
+                    Level("Sound effects", "Count-in, combo milestones and menu sounds.", s.effectsVolume, onDone = { Sfx.play(Sound.STAR) }) { progress.update(s.copy(effectsVolume = it)) }
                 }
                 Group("Audio timing") {
-                    Setting("Offset", "Positive when the music reaches you late, as with Bluetooth.") {
+                    Setting("Offset", "Raise it if the music reaches you late, as with Bluetooth headphones.") {
                         Stepper("${if (s.offsetMs > 0) "+" else ""}${s.offsetMs} ms", { progress.update(s.copy(offsetMs = (s.offsetMs - 5).coerceAtLeast(-300))) }, { progress.update(s.copy(offsetMs = (s.offsetMs + 5).coerceAtMost(500))) })
                     }
                     Spacer(Modifier.height(10.dp))

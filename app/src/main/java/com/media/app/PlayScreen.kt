@@ -209,7 +209,7 @@ private fun BoardView(
     val run = remember { Run(chart, diff) }
     val hopper = remember { Hopper(path, run, diff) }
     val board = remember {
-        Board(level.manifest, hopper, level.bands, settings, diff, density.density, measurer, !progress.profile.seenHowTo, art)
+        Board(level.manifest, hopper, level.bands, settings, diff, density.density, measurer, !progress.profile.seenHowTo, art, progress.orb)
     }
     val auto = remember { AutoSteer(hopper) }
     var tick by remember { mutableLongStateOf(0L) }

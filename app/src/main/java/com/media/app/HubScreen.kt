@@ -49,14 +49,14 @@ import androidx.compose.ui.unit.sp
 // ============================================================================
 
 @Composable
-fun HubScreen(onTab: (Tab) -> Unit) {
+fun HubScreen(onTab: (Tab) -> Unit, onOrbs: () -> Unit = {}) {
     val context = LocalContext.current
     val progress = remember { Progress.get(context) }
     @Suppress("UNUSED_VARIABLE") val follow = progress.version
     var page by remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Ink.Midnight, Ink.Ground)))) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            PlayerBar(progress, onSettings = null)
+            PlayerBar(progress, onCoins = onOrbs)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                 Spacer(Modifier.height(6.dp))
                 Label("Player hub", color = Ink.Cyan, style = Type.LabelBig)

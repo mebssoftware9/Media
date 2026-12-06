@@ -61,7 +61,9 @@ class Profile(
     val plays: Int,
     val seenHowTo: Boolean,
     val bestCombo: Int,
-    val perfects: Long
+    val perfects: Long,
+    /** Earned by playing, spent on orbs. */
+    val coins: Int
 ) {
     val level: Int get() = Leveling.levelOf(xp)
 }
@@ -79,7 +81,9 @@ class Reward(
     val achievements: List<Achievement>,
     val unlocked: List<CampaignLevel>,
     val streak: Int,
-    val streakGrew: Boolean
+    val streakGrew: Boolean,
+    /** Coins earned: the run, its challenges and achievements. */
+    val coins: Int
 )
 
 class Progress private constructor(context: Context) : Records {
@@ -92,6 +96,15 @@ class Progress private constructor(context: Context) : Records {
     /** Bumped on every save: reading it makes a screen follow the records. */
     var version by mutableIntStateOf(0)
         private set
+
+    init {
+        // Coins came in 8.5.0: everyone starts with some, and a player from
+        // before them with what their stars would have earned.
+        if (!prefs.getBoolean("coinsGiven", false)) {
+            prefs.edit().putInt("coins", prefs.getInt("coins", 0) + Coins.welcome(Campaign.totalStars(this))).putBoolean("coinsGiven", true).commit()
+            profile = loadProfile()
+        }
+    }
 
     fun today(): Long {
         val now = System.currentTimeMillis()
@@ -136,6 +149,35 @@ class Progress private constructor(context: Context) : Records {
         if (lastLevel == level) return
         lastLevel = level
         prefs.edit().putInt("lastLevel", level).apply()
+    }
+
+    // --------------------------------------------------------------- orbs --
+
+    /** The orb the player hops with. */
+    var orb by mutableStateOf(runCatching { OrbSkin.valueOf(prefs.getString("orb", "MIDNIGHT")!!) }.getOrDefault(OrbSkin.MIDNIGHT))
+        private set
+
+    fun owns(s: OrbSkin): Boolean {
+        @Suppress("UNUSED_VARIABLE") val follow = version
+        return s.free || s.name in (prefs.getStringSet("orbs", emptySet()) ?: emptySet())
+    }
+
+    /** Buys [s] with coins, and hops with it. False if it cannot be bought yet. */
+    fun buy(s: OrbSkin): Boolean {
+        val p = profile
+        if (owns(s) || Coins.missing(s, p.coins, p.level) != null) return false
+        val owned = HashSet(prefs.getStringSet("orbs", emptySet()) ?: emptySet()).apply { add(s.name) }
+        prefs.edit().putStringSet("orbs", owned).putInt("coins", p.coins - s.price).putString("orb", s.name).commit()
+        orb = s
+        profile = loadProfile()
+        version++
+        return true
+    }
+
+    fun select(s: OrbSkin) {
+        if (!owns(s) || orb == s) return
+        prefs.edit().putString("orb", s.name).apply()
+        orb = s
     }
 
     fun sawHowTo() {
@@ -232,9 +274,10 @@ class Progress private constructor(context: Context) : Records {
         }
         ae.commit()
 
-        // Experience and the streak.
+        // Experience, coins and the streak.
         val newStars = max(0, stars(level) - starsBefore)
         val xp = Leveling.xpFor(summary, newStars) + challengeXp
+        val coins = Coins.forRun(summary, newStars) + done.sumOf { Coins.forChallenge(it) } + Coins.ACHIEVEMENT * unlockedNow.size
         val t = day
         val streakBefore = streakNow()
         var streak = before.streak
@@ -256,6 +299,7 @@ class Progress private constructor(context: Context) : Records {
             .putInt("plays", before.plays + 1)
             .putInt("bestCombo", max(before.bestCombo, run.maxCombo))
             .putLong("perfects", before.perfects + run.perfect)
+            .putInt("coins", before.coins + coins)
             .commit()
         profile = loadProfile()
         version++
@@ -263,7 +307,7 @@ class Progress private constructor(context: Context) : Records {
         val unlocked = Campaign.levels.filter { it.number !in unlockedBefore && Campaign.unlocked(it, this) }
         return Reward(
             summary, xp, Leveling.levelOf(before.xp), Leveling.levelOf(before.xp + xp), newRecord, prev, starsBefore,
-            done, unlockedNow, unlocked, streak, grew
+            done, unlockedNow, unlocked, streak, grew, coins
         )
     }
 
@@ -276,7 +320,8 @@ class Progress private constructor(context: Context) : Records {
 
     private fun loadProfile() = Profile(
         prefs.getLong("xp", 0L), prefs.getInt("streak", 0), prefs.getLong("lastDay", -10L), prefs.getInt("freezes", 0),
-        prefs.getInt("plays", 0), prefs.getBoolean("howto", false), prefs.getInt("bestCombo", 0), prefs.getLong("perfects", 0L)
+        prefs.getInt("plays", 0), prefs.getBoolean("howto", false), prefs.getInt("bestCombo", 0), prefs.getLong("perfects", 0L),
+        prefs.getInt("coins", 0)
     )
 
     companion object {

@@ -93,7 +93,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 @Composable
-fun HomeScreen(onPlay: (CampaignLevel, Difficulty) -> Unit, onTab: (Tab) -> Unit) {
+fun HomeScreen(onPlay: (CampaignLevel, Difficulty) -> Unit, onTab: (Tab) -> Unit, onOrbs: () -> Unit = {}) {
     val context = LocalContext.current
     val progress = remember { Progress.get(context) }
     @Suppress("UNUSED_VARIABLE") val follow = progress.version
@@ -114,10 +114,10 @@ fun HomeScreen(onPlay: (CampaignLevel, Difficulty) -> Unit, onTab: (Tab) -> Unit
             Modifier.fillMaxWidth().height(artHeight)
                 .background(Brush.verticalGradient(0f to Color(0x8803050C), 0.16f to Color.Transparent, 0.70f to Color.Transparent, 1f to Ink.Ground))
         )
-        HopPathHero(Modifier.fillMaxWidth().padding(top = horizon - 6.dp).height(150.dp))
+        HopPathHero(progress.orb, Modifier.fillMaxWidth().padding(top = horizon - 6.dp).height(150.dp))
         Title(titleWidth, Modifier.fillMaxWidth().padding(top = titleTop))
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            PlayerBar(progress, onSettings = { onTab(Tab.SETTINGS) })
+            PlayerBar(progress, onCoins = onOrbs)
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -162,7 +162,7 @@ private fun Title(width: Dp, modifier: Modifier = Modifier) {
  * player, coming on one a beat, and the orb hopping from each to the next.
  */
 @Composable
-private fun HopPathHero(modifier: Modifier = Modifier) {
+private fun HopPathHero(orb: OrbSkin, modifier: Modifier = Modifier) {
     // Nine beats round, the path's nine bends with them, so the loop has no seam.
     val time by rememberInfiniteTransition(label = "hop").animateFloat(
         0f, 9f, infiniteRepeatable(tween(560 * 9, easing = LinearEasing)), label = "beats"
@@ -211,15 +211,14 @@ private fun HopPathHero(modifier: Modifier = Modifier) {
         val r = unit * 0.2f * ok
         val oy = baseY - unit * 0.13f * ok * 0.5f - r - lift
         drawOval(Color.Black.copy(alpha = 0.35f * (1f - lift / (unit * 0.6f))), topLeft = Offset(ox - r, baseY - unit * 0.06f * ok - r * 0.22f), size = androidx.compose.ui.geometry.Size(r * 2f, r * 0.44f))
-        drawCircle(Ink.Cyan.copy(alpha = 0.25f), radius = r * 1.5f, center = Offset(ox, oy), blendMode = BlendMode.Plus)
-        drawCircle(Brush.radialGradient(listOf(Color(0xFF4F7BFF), Color(0xFF14185A), Color(0xFF070720)), center = Offset(ox - r * 0.35f, oy - r * 0.4f), radius = r * 1.4f), radius = r, center = Offset(ox, oy))
-        drawCircle(Brush.sweepGradient(listOf(Ink.Cyan, Ink.Violet, Ink.Pink, Ink.Cyan), Offset(ox, oy)), radius = r, center = Offset(ox, oy), style = Stroke(r * 0.12f))
-        drawCircle(Color.White.copy(alpha = 0.85f), radius = r * 0.22f, center = Offset(ox - r * 0.38f, oy - r * 0.42f))
+        drawCircle(OrbArt.trail(orb, Ink.Cyan, Ink.Pink).copy(alpha = 0.25f), radius = r * 1.5f, center = Offset(ox, oy), blendMode = BlendMode.Plus)
+        // The player's own orb, landing on the beat.
+        OrbArt.draw(this, orb, ox, oy, r, r, 1f, time * 0.56f, kotlin.math.exp(-t * 5f), Ink.Cyan, Ink.Pink)
     }
 }
 
 @Composable
-fun PlayerBar(progress: Progress, onSettings: (() -> Unit)?) {
+fun PlayerBar(progress: Progress, onCoins: (() -> Unit)?) {
     val p = progress.profile
     val (into, need) = Leveling.within(p.xp)
     Row(Modifier.fillMaxWidth().height(PlayerBarHeight).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -227,17 +226,16 @@ fun PlayerBar(progress: Progress, onSettings: (() -> Unit)?) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Label("Player level", color = Ink.Dim)
-            Text("$into / $need XP", style = Type.Number.copy(fontSize = 17.sp))
+            Text("$into / $need XP", style = Type.Number.copy(fontSize = 17.sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
             Spacer(Modifier.height(3.dp))
             Meter(into.toFloat() / need, Modifier.width(96.dp), height = 5.dp)
         }
         StatChip(Icons.Rounded.LocalFireDepartment, "${progress.streakNow()}", Ink.Amber)
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(6.dp))
         StatChip(Icons.Rounded.Star, "${Campaign.totalStars(progress)}", Ink.Gold)
-        if (onSettings != null) {
-            Spacer(Modifier.width(8.dp))
-            RoundIcon(Icons.Rounded.Settings, "Settings", size = 36.dp, onClick = onSettings)
-        }
+        Spacer(Modifier.width(6.dp))
+        // The coins open the orbs; Settings has its own tab below.
+        CoinChip(p.coins, onClick = onCoins)
     }
 }
 
