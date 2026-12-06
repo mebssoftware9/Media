@@ -22,3 +22,6 @@ gradle.local.properties
 # Python bytecode from running the tools/ scripts
 __pycache__/
 /worlds-preview/build/
+
+# The Play preview videos are large: made by tools/make_store_assets.py, uploaded to YouTube, not kept in git.
+store/video/

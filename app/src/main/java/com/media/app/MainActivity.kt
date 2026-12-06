@@ -73,6 +73,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { Online.refresh(applicationContext) }
         Sfx.apply(Progress.get(this).settings)
         launch = DebugLaunch.from(intent)
+        // A test driving the game sees no interstitials.
+        if (launch != null) Ads.interstitials = false
         // Rewarded ads: the consent form where one is needed, then the first ad.
         Ads.start(this)
         // A newer version on Google Play: offered here (not when a test drives the game).
@@ -98,7 +100,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        DebugLaunch.from(intent)?.let { launch = it }
+        DebugLaunch.from(intent)?.let { launch = it; Ads.interstitials = false }
     }
 }
 
@@ -208,11 +210,16 @@ private fun GameApp(launch: DebugLaunch?, updates: Updates? = null) {
         }
         is Screen.Results -> {
             BackHandler { tab(Tab.LEVELS) }
+            // Leaving the results is the break between levels: now and then an interstitial (Ads.betweenLevels).
+            fun onward(go: () -> Unit) {
+                val a = context.activity()
+                if (a == null || Ads.showing) go() else Ads.betweenLevels(a, go)
+            }
             ResultsScreen(
                 outcome = s.outcome,
-                onReplay = { play(s.outcome.level.campaign, s.outcome.diff) },
-                onNext = { screen = Screen.Level(it) },
-                onLevels = { tab(Tab.LEVELS) }
+                onReplay = { onward { play(s.outcome.level.campaign, s.outcome.diff) } },
+                onNext = { onward { screen = Screen.Level(it) } },
+                onLevels = { onward { tab(Tab.LEVELS) } }
             )
         }
         Screen.Calibrate -> CalibrateScreen(onBack = { tab(Tab.SETTINGS) })

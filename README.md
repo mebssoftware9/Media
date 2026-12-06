@@ -30,6 +30,21 @@ from the first launch; the next levels arrive as downloads.
   rewarded ad, and the run goes on from there with the score it had, after
   a 3-2-1 count on the beat. With no ad to show it is free; Restart and
   Quit always are. No in-app purchases.
+- **Orbs.** Eight orbs to hop with (Midnight, Saturn, Frost, Magma,
+  Galaxy, Disco, Pulse, Golden Record), drawn in code (`OrbArt.kt`) and
+  bought with coins earned in play: finishing songs (more on harder charts),
+  stars, a clean run, the day's challenges and achievements. Every player
+  starts with 100 (and 25 a star earned before coins came). The coin chip
+  in the top bar opens the collection; the last three also want a player
+  level. Nothing costs real money.
+- **Ads.** A rewarded ad for Try again, and an interstitial now and then as
+  the player leaves a results screen: never to a new player (not before the
+  third results), at most every second level, three minutes or more after
+  any full-screen ad, never in the app's first two minutes, never during
+  play or on the lose screen (`Breaks` in Campaign.kt, `Ads.betweenLevels`).
+- **Updates.** Google Play's in-app updates (`Updates.kt`): a new release
+  downloads in the background and the menus offer a restart; one given
+  in-app update priority 4 or 5 in Play installs at once.
 - **The path** comes from the level's chart (`Hop.kt`): one tile per
   moment, none closer than 110 ms, a slab ending in time to leave it, and no
   jump across more columns than a thumb can make in the time it has (5, 7
@@ -164,7 +179,9 @@ target 36. Application id `app.devbangs.media`, namespace `com.media.app`.
 | `WorldArt.kt`, `Arena.kt` | The worlds' painted layers and postcards; glow sprites and the song's signal |
 | `PlayBoard.kt`, `PlayScreen.kt` | The world, the path and the orb; the run from preparing to results, drag steering, HUD and pause |
 | `HomeScreen.kt`, `LevelsScreen.kt`, `ResultsScreen.kt`, `HubScreen.kt`, `SettingsScreen.kt` | The other screens, and the tap test |
-| `Progress.kt` | Records, stars, XP, streak, challenges, achievements, settings (on the phone) |
+| `Progress.kt` | Records, stars, XP, coins, orbs, streak, challenges, achievements, settings (on the phone) |
+| `OrbArt.kt`, `OrbsScreen.kt` | The eight orbs, drawn in code; the collection |
+| `Ads.kt`, `Updates.kt` | Consent, the rewarded and interstitial ads; Play's in-app updates |
 | `GameTheme.kt`, `Ui.kt` | Colours, type, and the parts every screen is made of |
 
 `Chart.kt`, `Run.kt`, `Hop.kt`, `LevelData.kt` and `Campaign.kt` are plain
@@ -182,6 +199,18 @@ and Pillow) into `app/src/main/assets/worlds/<id>/`, previews in
 ./gradlew :app:testDebugUnitTest -Pvia.shots=1   # every screen, as PNGs in app/build/shots
 ```
 
+The Play listing (`store/`) is drawn by the game too: `StoreAssets` renders
+the screenshots (1080 x 1920), the feature graphic and the preview video's
+frames with the real Board, HUD and menus, and
+`tools/make_store_assets.py` (ffmpeg, Pillow) adds each level's song and
+writes `store/screenshots/`, `store/feature_graphic.png` and
+`store/video/` (9:16 and 16:9). The icon is `tools/make_icon.py`.
+
+```bash
+./gradlew :app:testDebugUnitTest -Pvia.store=1 --tests '*StoreAssets*'
+python3 tools/make_store_assets.py
+```
+
 ## Builds
 
 Everything builds in GitHub Actions:
@@ -197,7 +226,7 @@ Everything builds in GitHub Actions:
   are there and match.
 - **Release** (by hand, a `v*` tag, or `feature/via-free-no-ads`): signed
   APKs and the Play bundle, kept on the run page. It fails if Play Billing
-  is in the app. Releases carry the app's AdMob IDs (`app/build.gradle.kts`);
-  debug builds Google's test IDs.
+  is in the app. Releases carry the app's AdMob IDs (`app/build.gradle.kts`:
+  app, rewarded and interstitial units); debug builds Google's test IDs.
 
 The web prototype the game started from is in `prototypes/via-play`.

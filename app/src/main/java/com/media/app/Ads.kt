@@ -16,6 +16,8 @@ import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.interstitial.InterstitialAd
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.google.android.ump.ConsentInformation
@@ -24,13 +26,22 @@ import com.google.android.ump.UserMessagingPlatform
 import kotlin.math.min
 
 // ============================================================================
-//  ADS - one rewarded ad, the price of taking a lost run up again
+//  ADS - a rewarded ad to take a lost run up again, and now and then an
+//  interstitial between levels
 //
 //  At launch: Google's consent form where the law asks for one (UMP), then
-//  the Mobile Ads SDK, then a rewarded ad loaded and kept ready. The lose
-//  screen's Try again shows it; the run goes on once the reward is earned.
-//  If there is no ad to show (offline, no fill, no consent to ask for one),
-//  Try again is free: the player is never stuck for want of an ad.
+//  the Mobile Ads SDK, then both ads loaded and kept ready. The lose
+//  screen's Try again shows the rewarded one; the run goes on once the
+//  reward is earned. If there is no ad to show (offline, no fill, no
+//  consent to ask for one), Try again is free: the player is never stuck
+//  for want of an ad.
+//
+//  The interstitial comes only as the player leaves a results screen, the
+//  natural break between levels, and only as Breaks allows: not for a new
+//  player, at most every second level, three minutes or more after any
+//  full-screen ad. Never during play, at launch or on the lose screen. If
+//  none is loaded the game goes on at once: nothing waits for an ad.
+//
 //  The IDs come from the build (app/build.gradle.kts): Google's test IDs
 //  unless a release is given the app's own.
 // ============================================================================
@@ -64,6 +75,17 @@ object Ads {
     private const val AD_LIFETIME_MS = 55 * 60_000L
     private val unitId get() = BuildConfig.ADMOB_REWARDED_ID
 
+    // The interstitial between levels.
+    private var inter: InterstitialAd? = null
+    private var interLoading = false
+    private var interLoadedAt = 0L
+    private var interFailures = 0
+    /** When the app started, and when a full-screen ad last closed (elapsed ms). */
+    private var startedAt = 0L
+    private var lastFullScreen = 0L
+    /** Off while a test drives the game (MainActivity's debug launch). */
+    var interstitials = true
+
     /** Off under Robolectric (the screens rendered on the JVM): no Play services there. */
     private val off = Build.FINGERPRINT == "robolectric"
 
@@ -72,6 +94,7 @@ object Ads {
         if (started || off) return
         started = true
         app = activity.applicationContext
+        startedAt = SystemClock.elapsedRealtime()
         val info = try { UserMessagingPlatform.getConsentInformation(activity) } catch (e: Exception) {
             Log.w("Hopsody", "ads: no consent information", e); return
         }
@@ -96,7 +119,7 @@ object Ads {
         val c = app ?: return
         // The SDK's start-up is slow work: off the main thread.
         Thread({
-            MobileAds.initialize(c) { main.post { enabled = true; load() } }
+            MobileAds.initialize(c) { main.post { enabled = true; load(); loadInterstitial() } }
         }, "ads").start()
     }
 
@@ -151,6 +174,7 @@ object Ads {
             if (done) return
             done = true
             showing = false
+            lastFullScreen = SystemClock.elapsedRealtime()
             onDone(r)
             load()
         }
@@ -163,6 +187,71 @@ object Ads {
         }
         showing = true
         a.show(activity) { earned = true }
+    }
+
+    /** Loads the interstitial if none is ready or on its way. */
+    private fun loadInterstitial() {
+        val c = app ?: return
+        if (!enabled || interLoading || inter != null) return
+        interLoading = true
+        InterstitialAd.load(c, BuildConfig.ADMOB_INTERSTITIAL_ID, AdRequest.Builder().build(), object : InterstitialAdLoadCallback() {
+            override fun onAdLoaded(loaded: InterstitialAd) {
+                inter = loaded
+                interLoadedAt = SystemClock.elapsedRealtime()
+                interLoading = false
+                interFailures = 0
+            }
+
+            override fun onAdFailedToLoad(error: LoadAdError) {
+                inter = null
+                interLoading = false
+                interFailures++
+                Log.i("Hopsody", "ads: no interstitial (${error.code}: ${error.message})")
+                // It is never waited for: try again unhurried, 30 s up to 5 min.
+                main.postDelayed({ loadInterstitial() }, min(300_000L, 30_000L shl min(interFailures - 1, 4)))
+            }
+        })
+    }
+
+    /**
+     * Leaving a results screen: an interstitial if one is due and loaded,
+     * then [then] once it has closed; otherwise [then] at once.
+     */
+    fun betweenLevels(activity: Activity, then: () -> Unit) {
+        if (off) { then(); return }
+        val prefs = activity.getSharedPreferences("ads", Context.MODE_PRIVATE)
+        val left = prefs.getInt("resultsLeft", 0) + 1
+        val since = prefs.getInt("sinceBreak", 0) + 1
+        val now = SystemClock.elapsedRealtime()
+        // One kept past the hour it is good for is let go, and a fresh one asked for.
+        if (inter != null && now - interLoadedAt >= AD_LIFETIME_MS) { inter = null; loadInterstitial() }
+        val a = inter
+        val due = interstitials && enabled && !showing && Breaks.due(left, since, now - lastFullScreen, now - startedAt)
+        if (a == null || !due) {
+            prefs.edit().putInt("resultsLeft", left).putInt("sinceBreak", since).apply()
+            then()
+            return
+        }
+        prefs.edit().putInt("resultsLeft", left).putInt("sinceBreak", 0).apply()
+        inter = null
+        var done = false
+        fun end() {
+            if (done) return
+            done = true
+            showing = false
+            lastFullScreen = SystemClock.elapsedRealtime()
+            then()
+            loadInterstitial()
+        }
+        a.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdDismissedFullScreenContent() = end()
+            override fun onAdFailedToShowFullScreenContent(error: AdError) {
+                Log.w("Hopsody", "ads: could not show the interstitial (${error.code}: ${error.message})")
+                end()
+            }
+        }
+        showing = true
+        a.show(activity)
     }
 
     /** The screens rendered on the JVM (ScreenShots): drawn as they are with ads on. */

@@ -140,7 +140,7 @@ private const val TitleAspect = 532f / 1368f   // hopsody_title.webp, height ove
 
 /** The title (tools/make_logo.py paints it) over the world's sky, and the line under it. */
 @Composable
-private fun Title(width: Dp, modifier: Modifier = Modifier) {
+internal fun Title(width: Dp, modifier: Modifier = Modifier) {
     val shade = Shadow(Color(0xDD1A0640), Offset(0f, 4f), 14f)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Image(
@@ -162,7 +162,7 @@ private fun Title(width: Dp, modifier: Modifier = Modifier) {
  * player, coming on one a beat, and the orb hopping from each to the next.
  */
 @Composable
-private fun HopPathHero(orb: OrbSkin, modifier: Modifier = Modifier) {
+internal fun HopPathHero(orb: OrbSkin, modifier: Modifier = Modifier) {
     // Nine beats round, the path's nine bends with them, so the loop has no seam.
     val time by rememberInfiniteTransition(label = "hop").animateFloat(
         0f, 9f, infiniteRepeatable(tween(560 * 9, easing = LinearEasing)), label = "beats"

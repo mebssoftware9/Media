@@ -298,3 +298,24 @@ object Coins {
         else -> null
     }
 }
+
+// ---------------------------------------------------------- ad breaks -----
+
+/**
+ * When an interstitial may come between levels (leaving the results): never
+ * to a new player, never often, never soon after another full-screen ad or
+ * the app opening. Pure, so the rules are tested on the JVM.
+ */
+object Breaks {
+    /** Not before the player has left this many results screens. */
+    const val FIRST_AFTER = 3
+    /** Results left since the last interstitial, at least. */
+    const val EVERY = 2
+    /** Since the last full-screen ad, interstitial or rewarded. */
+    const val GAP_MS = 180_000L
+    /** Since the app opened. */
+    const val SETTLE_MS = 120_000L
+
+    fun due(resultsLeft: Int, sinceLastBreak: Int, msSinceLastAd: Long, msSinceStart: Long): Boolean =
+        resultsLeft >= FIRST_AFTER && sinceLastBreak >= EVERY && msSinceLastAd >= GAP_MS && msSinceStart >= SETTLE_MS
+}

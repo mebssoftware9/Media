@@ -16,9 +16,11 @@ val keystoreProps = Properties().apply {
 /** Google's sample AdMob IDs: they always serve test ads. */
 val ADMOB_TEST_APP = "ca-app-pub-3940256099942544~3347511713"
 val ADMOB_TEST_REWARDED = "ca-app-pub-3940256099942544/5224354917"
-/** Hopsody's own AdMob app and its rewarded unit (Try again), for release builds. Not secret: they are in the APK. */
+val ADMOB_TEST_INTERSTITIAL = "ca-app-pub-3940256099942544/1033173712"
+/** Hopsody's own AdMob app, its rewarded unit (Try again) and interstitial (between levels), for release builds. Not secret: they are in the APK. */
 val ADMOB_APP = "ca-app-pub-9121922395304175~8852224517"
 val ADMOB_REWARDED = "ca-app-pub-9121922395304175/7780597605"
+val ADMOB_INTERSTITIAL = "ca-app-pub-9121922395304175/6500139673"
 /** An AdMob ID for a release: -PNAME=... or the environment overrides the app's own. */
 fun admobSetting(name: String, default: String): String =
     ((project.findProperty(name) as String?) ?: System.getenv(name))?.trim()?.takeIf { it.isNotEmpty() } ?: default
@@ -31,8 +33,8 @@ android {
         applicationId = "app.devbangs.media"
         minSdk = 24
         targetSdk = 36
-        versionCode = 45
-        versionName = "8.4.0"
+        versionCode = 46
+        versionName = "8.5.0"
 
         // The online levels' Supabase project (Online.kt): its URL and its
         // publishable key, from the environment (the repository's secrets in
@@ -54,6 +56,7 @@ android {
         // your own live ads breaks AdMob's rules.
         manifestPlaceholders["admobAppId"] = ADMOB_TEST_APP
         buildConfigField("String", "ADMOB_REWARDED_ID", "\"$ADMOB_TEST_REWARDED\"")
+        buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\"$ADMOB_TEST_INTERSTITIAL\"")
     }
 
     signingConfigs {
@@ -77,8 +80,12 @@ android {
             if (!Regex("^ca-app-pub-\\d{16}~\\d{10}$").matches(appId)) throw GradleException("ADMOB_APP_ID should look like ca-app-pub-0000000000000000~0000000000")
             if (!Regex("^ca-app-pub-\\d{16}/\\d{10}$").matches(rewardedId)) throw GradleException("ADMOB_REWARDED_ID should look like ca-app-pub-0000000000000000/0000000000")
             if (appId.substringBefore('~') != rewardedId.substringBefore('/')) throw GradleException("ADMOB_APP_ID and ADMOB_REWARDED_ID are from different AdMob accounts")
+            val interstitialId = admobSetting("ADMOB_INTERSTITIAL_ID", ADMOB_INTERSTITIAL)
+            if (!Regex("^ca-app-pub-\\d{16}/\\d{10}$").matches(interstitialId)) throw GradleException("ADMOB_INTERSTITIAL_ID should look like ca-app-pub-0000000000000000/0000000000")
+            if (appId.substringBefore('~') != interstitialId.substringBefore('/')) throw GradleException("ADMOB_APP_ID and ADMOB_INTERSTITIAL_ID are from different AdMob accounts")
             manifestPlaceholders["admobAppId"] = appId
             buildConfigField("String", "ADMOB_REWARDED_ID", "\"$rewardedId\"")
+            buildConfigField("String", "ADMOB_INTERSTITIAL_ID", "\"$interstitialId\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -114,6 +121,8 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.systemProperty("via.shots", project.findProperty("via.shots")?.toString() ?: "")
+                // The Play listing's screenshots, feature graphic and video frames (StoreAssets).
+                it.systemProperty("via.store", project.findProperty("via.store")?.toString() ?: "")
                 it.systemProperty("robolectric.graphicsMode", "NATIVE")
                 it.maxHeapSize = "3g"
             }

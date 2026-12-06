@@ -138,9 +138,31 @@ achievements, settings.  Campaign.kt: the rules.
   choices when the consent form wants a way back. The IDs are in
   `app/build.gradle.kts`: the app's own (`ADMOB_APP`, `ADMOB_REWARDED`, the
   Try again unit) for a release, Google's test IDs for a debug build, which
-  must never show live ads. `-PADMOB_APP_ID` / `-PADMOB_REWARDED_ID` (or the
-  environment) override them. No Play Billing, ever: the Release workflow
-  fails if it appears.
+  must never show live ads. `-PADMOB_APP_ID` / `-PADMOB_REWARDED_ID` /
+  `-PADMOB_INTERSTITIAL_ID` (or the environment) override them. No Play
+  Billing, ever: the Release workflow fails if it appears.
+- **Interstitials.** `ADMOB_INTERSTITIAL` (ca-app-pub-9121922395304175/6500139673),
+  shown only by `Ads.betweenLevels` as the player leaves a results screen
+  (Replay, Next, Levels), and only when `Breaks.due` agrees: the third
+  results or later, every second one at most, 3 minutes after any
+  full-screen ad (rewarded too), 2 minutes after launch. Never waited for:
+  none loaded, the game goes on. Off under a debug launch (the emulator
+  workflow) and under Robolectric.
+- **Orbs and coins.** `OrbSkin` and `Coins` (Campaign.kt, plain Kotlin,
+  tested in CampaignTest); `Progress.orb/owns/buy/select` and the `coins`
+  pref (seeded once, `coinsGiven`, with `Coins.welcome`). `OrbArt.draw` is
+  the one drawing of every orb, used by the board, Home's path and the
+  collection; a new orb is an `OrbSkin` entry and a branch there. Orbs are
+  coins only: never real money (no Billing).
+- **In-app updates.** `Updates.kt` (Play Core app-update 2.1.0): checked at
+  launch, flexible by default (asked at most once a version per three days;
+  the menus show "Update ready" once downloaded), immediate when the release
+  is given in-app update priority 4 or 5 (Play Developer API, `inAppUpdatePriority`).
+  Only Play installs get updates; elsewhere the check fails quietly.
+- **Store listing.** `StoreAssets` (app tests, `-Pvia.store=1`) and
+  `tools/make_store_assets.py`: screenshots, feature graphic, the preview
+  video (9:16 and 16:9) from the game's own renders. The video must be
+  uploaded to YouTube; Play takes its URL.
 - **The worlds.** `tools/make_worlds.py` paints each world's four layers
   (sky, far, clouds, sides) on a 1080 x 2400 reference with the horizon at
   780; `WorldArt` loads them for the board and makes the menus' postcards.

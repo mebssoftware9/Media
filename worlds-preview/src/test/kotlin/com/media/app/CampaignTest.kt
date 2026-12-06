@@ -135,4 +135,16 @@ class CampaignTest {
         assertEquals(null, Coins.missing(OrbSkin.DISCO, 650, 3))
         for (s in OrbSkin.entries) assertTrue(s.title.isNotBlank() && s.look.isNotBlank())
     }
+
+    @Test
+    fun breaks() {
+        val m = 60_000L
+        // A new player sees none; then at most every second level, three minutes after any full-screen ad.
+        assertFalse(Breaks.due(2, 2, 10 * m, 10 * m))
+        assertTrue(Breaks.due(3, 2, 3 * m, 10 * m))
+        assertFalse(Breaks.due(9, 1, 10 * m, 10 * m))
+        assertFalse(Breaks.due(9, 4, 2 * m, 10 * m))
+        // Not in the app's first two minutes.
+        assertFalse(Breaks.due(9, 4, 10 * m, m))
+    }
 }
