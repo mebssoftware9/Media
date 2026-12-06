@@ -83,6 +83,8 @@ jobs:
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug -Pvia.extraAbi=x86_64
       - name: ffmpeg, for the GIF
         run: sudo apt-get install -y --no-install-recommends ffmpeg >/dev/null 2>&1 || true
+      - name: The host
+        run: nproc; free -m
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -97,9 +99,11 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          cores: 4
-          ram-size: 4096M
-          heap-size: 512M
+          # Sized for the runner: at 4 GB and 4 cores the host killed the
+          # emulator mid-run (it vanished on the Levels screen three times).
+          cores: 2
+          ram-size: 3072M
+          heap-size: 384M
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
           script: bash tools/game_screenshots.sh "$(ls app/build/outputs/apk/debug/*x86_64*.apk | head -1)"

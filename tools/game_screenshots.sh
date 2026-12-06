@@ -15,6 +15,11 @@
 # Run by .github/workflows/game-check.yml inside android-emulator-runner.
 set -u
 APK="$1"
+# Every adb call gives up after a minute: an emulator that has gone must
+# fail the run in seconds, not hang it for an hour. (The streamed log below
+# calls adb directly.)
+ADB=$(command -v adb)
+adb() { timeout 60 "$ADB" "$@"; }
 PKG=app.devbangs.media
 ACT=com.media.app.MainActivity
 OUT=screens
@@ -95,6 +100,18 @@ wait_log() {
   return 1
 }
 
+# The emulator still there? If not: what the host and the phone said last,
+# then fail. An emulator killed for memory says nothing itself; the kernel does.
+alive() {
+  [ "$(timeout 10 "$ADB" get-state 2>/dev/null)" = "device" ] && return 0
+  echo "::error::The emulator went away during: $1"
+  echo "--- host memory"; free -m || true
+  echo "--- kernel"; sudo dmesg 2>/dev/null | grep -iE "out of memory|killed process|oom" | tail -20 || true
+  echo "--- emulator processes"; pgrep -fa "qemu|emulator" | cut -c1-200 || true
+  echo "--- the phone's last log"; tail -150 "$DBG/logcat-live.txt" 2>/dev/null || true
+  exit 1
+}
+
 start() {
   clear_dialogs
   adb shell am force-stop $PKG
@@ -111,6 +128,10 @@ adb shell svc power stayon true
 # the log, below.
 adb shell settings put global hide_error_dialogs 1
 adb logcat -c
+# The phone's log, streamed as it happens: kept even if the emulator dies.
+"$ADB" logcat -v threadtime > "$DBG/logcat-live.txt" 2>/dev/null &
+# The host's memory every 15 s, for the same reason.
+( while sleep 15; do echo "$(date +%T) $(free -m | awk '/Mem:/ {print "used " $3 " MB, free " $4 " MB, available " $7 " MB"}')"; done ) > "$DBG/host-memory.txt" 2>&1 &
 
 echo "== home, a first-time player"
 start
@@ -121,19 +142,25 @@ sleep 2
 shot 02-home-scrolled
 
 echo "== levels"
+alive "levels"
 tap "Levels" || echo "::warning::no Levels tab"
 sleep 3
 shot 03-levels
+adb shell dumpsys meminfo $PKG | grep -E "TOTAL|Graphics|GL mtrack|Native Heap" | head -6 || true
+alive "the Levels screen"
 adb shell input swipe 540 1900 540 600 500
 sleep 2
 shot 04-levels-scrolled
+alive "scrolling the Levels screen"
 
 echo "== level 01's own screen"
+alive "level 01's own screen"
 start --es screen level --ei level 1
 sleep 6
 shot 05-level
 
 echo "== level 01, Normal, played by autoplay, start to finish"
+alive "level 01, Normal, played by autoplay, start to finish"
 READY=$(logcount "ready:")
 DONE=$(logcount "finished:")
 start --es screen play --ei level 1 --es diff normal --ez autoplay true
@@ -169,6 +196,7 @@ sleep 2
 shot 21-results-scrolled
 
 echo "== a pause"
+alive "a pause"
 READY=$(logcount "ready:")
 start --es screen play --ei level 1 --es diff hard --ez autoplay true --ef pauseAt 42000
 wait_log "ready:" "$READY" 90 || echo "::warning::Level 01 (Hard) did not load"
@@ -176,11 +204,13 @@ sleep 50
 shot 22-pause
 
 echo "== home after the run"
+alive "home after the run"
 start
 sleep 8
 shot 23-home-after
 
 echo "== player hub"
+alive "player hub"
 start --es screen hub
 sleep 5
 shot 24-hub-challenges
@@ -193,12 +223,14 @@ sleep 5
 tap "Leaderboards" && sleep 2 && shot 27-hub-leaderboards
 
 echo "== settings and the tap test"
+alive "settings and the tap test"
 start --es screen settings
 sleep 5
 shot 28-settings
 tap "Measure with a tap test" && sleep 2 && shot 29-tap-test
 
 echo "== level 01, Easy, played with taps"
+alive "level 01, Easy, played with taps"
 READY=$(logcount "ready:")
 start --es screen play --ei level 1 --es diff easy
 wait_log "ready:" "$READY" 90 || echo "::warning::Level 01 (Easy) did not load"
@@ -220,6 +252,7 @@ sleep 3
 shot 32-after-quit
 
 echo "== log"
+alive "log"
 adb logcat -d > "$DBG/logcat.txt"
 adb logcat -d -s Via:V > "$DBG/via.txt" 2>/dev/null
 echo "What the app said (loading times, results):"
