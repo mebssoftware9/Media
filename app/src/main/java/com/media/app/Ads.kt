@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,8 +57,11 @@ object Ads {
     private var initialized = false
     private var app: Context? = null
     private var ad: RewardedAd? = null
+    private var loadedAt = 0L
     private var failures = 0
     private val main = Handler(Looper.getMainLooper())
+    /** A rewarded ad can be shown up to an hour after it loaded: a little less, to be safe. */
+    private const val AD_LIFETIME_MS = 55 * 60_000L
     private val unitId get() = BuildConfig.ADMOB_REWARDED_ID
 
     /** Off under Robolectric (the screens rendered on the JVM): no Play services there. */
@@ -104,6 +108,7 @@ object Ads {
         RewardedAd.load(c, unitId, AdRequest.Builder().build(), object : RewardedAdLoadCallback() {
             override fun onAdLoaded(loaded: RewardedAd) {
                 ad = loaded
+                loadedAt = SystemClock.elapsedRealtime()
                 failures = 0
                 state = State.READY
             }
@@ -120,8 +125,15 @@ object Ads {
         })
     }
 
-    /** Ready to show now. */
-    val ready: Boolean get() = state == State.READY && ad != null
+    /** Ready to show now. An ad kept past the hour it is good for is let go and a fresh one asked for. */
+    val ready: Boolean get() {
+        if (state != State.READY || ad == null) return false
+        if (SystemClock.elapsedRealtime() - loadedAt < AD_LIFETIME_MS) return true
+        ad = null
+        state = State.OFF
+        load()
+        return false
+    }
 
     /**
      * Shows the rewarded ad. [onDone] runs once, on the main thread, after

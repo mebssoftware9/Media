@@ -31,8 +31,8 @@ android {
         applicationId = "app.devbangs.media"
         minSdk = 24
         targetSdk = 36
-        versionCode = 43
-        versionName = "8.2.0"
+        versionCode = 44
+        versionName = "8.3.0"
 
         // The online levels' Supabase project (Online.kt): its URL and its
         // publishable key, from the environment (the repository's secrets in
@@ -107,9 +107,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
     // The screens render on the JVM (Robolectric, real Skia) so their look can
     // be checked without a phone: ./gradlew :app:testDebugUnitTest -Pvia.shots
     testOptions {
@@ -128,6 +125,12 @@ android {
         // while the build was on 1.3.
         buildConfig = true
     }
+}
+
+// Kotlin 2.3: the Mobile Ads SDK (25.x) is built with it, and an older
+// compiler cannot read its classes.
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
 dependencies {
