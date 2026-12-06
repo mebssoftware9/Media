@@ -40,6 +40,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
@@ -323,7 +324,9 @@ fun LevelArt(world: World, modifier: Modifier = Modifier, animated: Boolean = fa
         }
     }
     Box(modifier) {
-        Canvas(Modifier.fillMaxSize()) {
+        // Clipped: the arena's crowd stands on the edge and its glows reach
+        // past it; a card's art must not spill onto the card under it.
+        Canvas(Modifier.fillMaxSize().clipToBounds()) {
             if (tick < 0L) return@Canvas
             if (locked) attract.signal.light = 0.25f
             arena.draw(this, size.width, size.height, size.width / 2f, size.height * horizon, attract.signal)

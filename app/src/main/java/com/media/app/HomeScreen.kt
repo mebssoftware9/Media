@@ -178,7 +178,14 @@ private fun FeaturedCard(
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.size(4.dp).clip(CircleShape).background(Ink.Faint))
                 Spacer(Modifier.width(8.dp))
-                Label(if (progress.completed(level.number)) "Campaign" else "Start here", color = Ink.Dim)
+                Label(
+                    when {
+                        progress.completed(level.number) -> "Campaign"
+                        level.number == 1 -> "Start here"
+                        else -> "Up next"
+                    },
+                    color = Ink.Dim
+                )
                 Spacer(Modifier.weight(1f))
                 ReadyTag()
             }

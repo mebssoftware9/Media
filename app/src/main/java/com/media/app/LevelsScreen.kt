@@ -118,7 +118,8 @@ private fun LevelCard(l: CampaignLevel, open: Boolean, progress: Progress, onCli
         Column {
             Box(Modifier.fillMaxWidth().height(if (here && open) 150.dp else 104.dp)) {
                 LevelArt(l.world, Modifier.fillMaxSize(), locked = !open, horizon = 0.78f, seed = l.number.toLong())
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xEE070D24))))
+                // Into the card's own colour, so the art meets its text without a seam.
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xEE0E1838))))
                 Row(Modifier.align(Alignment.TopStart).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier.size(40.dp).clip(CircleShape).background(if (open) Brush.linearGradient(listOf(c, Color(l.world.secondary))) else Brush.linearGradient(listOf(Ink.Raised, Ink.Raised))).border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape),
