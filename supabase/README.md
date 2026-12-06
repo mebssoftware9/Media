@@ -1,4 +1,4 @@
-# Putting Via's levels online with Supabase
+# Putting Hopsody's levels online with Supabase
 
 Levels 01 and 02 ship inside the app. Every level after them lives in one
 Supabase project:
@@ -21,7 +21,8 @@ Step 5 is what you do for each new level.
 1. Go to [supabase.com](https://supabase.com), sign in (GitHub sign-in is
    fine), and click **New project**.
 2. **Organization:** your own, on the **Free** plan for now (see step 6).
-3. **Project name:** `via`.
+3. **Project name:** `hopsody` (a project you already made under another
+   name works just as well).
 4. **Database password:** click **Generate a password** and save it in your
    password manager. The game never uses it. Don't send it to anyone, me
    included.
@@ -186,22 +187,24 @@ A level is about 5 MB: a 3½-minute MP3 plus charts.
 - **Pro plan:** move to it before a public launch. The usage page shows how
   close you are to each limit.
 
-## 7. What the game will do
+## 7. What the game does
 
-I'll build this part once the secrets from step 3 are in:
-
-- The Levels screen checks the catalogue: when it opens, and at most every
-  few hours.
-- A level that isn't on the phone yet shows its size and a download button.
-- Files download to a temporary place. Each file's size and sha256 are
+- When the app starts and whenever the Levels screen opens (at most every
+  ten minutes), it reads the published rows of the catalogue.
+- A level that isn't on the phone yet shows an **Online** tag, its size and
+  a **Download** button with a progress bar. A level whose
+  `asset_version` went up shows **Update**.
+- A level that needs a newer app than the player has says so, and a level
+  number with no published row shows as coming soon.
+- Files download to a temporary folder. Each file's size and sha256 are
   checked against `level.json`, and the whole level is moved into place in
   one step. A cut-off or corrupted download never leaves half a level
-  behind; the game just tries again.
+  behind; the button just offers to try again.
 - Once a level is downloaded, it plays offline, exactly like the bundled
-  ones.
+  ones, and unlocks by the rule in its row.
 - Without a connection, nothing breaks: the game plays everything it
   already has.
-- The app gains the Internet permission for this. The game itself still
+- The app has the Internet permission for this. The game itself still
   collects nothing. Supabase sees each download's IP address, as any web
-  server does, so the privacy policy and the Play Store data-safety form
-  should mention the download service when this ships.
+  server does; `docs/privacy.html` says so, and the Play Store data-safety
+  form should too.
