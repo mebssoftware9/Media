@@ -118,7 +118,8 @@ abstract class BundledLevelTest(
         for ((d, c) in charts) {
             val first = c.notes.first().timeMs
             assertTrue("${d.label}: room before the first note ($first)", first >= 3000f)
-            val early = c.notes.filter { it.timeMs < opening.endMs }
+            // A note snapped (up to 30 ms) early onto the attack of the next section's first beat is that section's.
+            val early = c.notes.filter { it.timeMs < opening.endMs - 30f }
             // The opening teaches taps: no holds, no doubles.
             assertTrue("${d.label}: holds in the opening", early.none { it.hold })
             assertTrue("${d.label}: doubles in the opening", early.groupBy { it.timeMs }.none { it.value.size > 1 })
@@ -193,3 +194,6 @@ class Level02Test : BundledLevelTest("level-02", 2, "Void", World.VOID, 103.5f..
 
 /** "Overload": Bounce Confident, 90 BPM, a steady grid pulled to its kicks; delivered online. */
 class Level03Test : BundledLevelTest("level-03", 3, "Overload", World.OVERLOAD, 89f..91f, online = true)
+
+/** Level 04: online, Punchy Four-on-the-Floor at 126 BPM, the beat followed as it speeds up a little. */
+class Level04Test : BundledLevelTest("level-04", 4, "Frostline", World.FROSTLINE, 125f..127.5f, online = true)

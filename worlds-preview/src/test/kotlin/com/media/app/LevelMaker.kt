@@ -160,13 +160,16 @@ class LevelMaker {
                 var y = pcm.copyOf()
                 if (lo > 0f) repeat(2) { y = biquad(y, rate, lo, high = true) }
                 if (hi > 0f) repeat(2) { y = biquad(y, rate, hi, high = false) }
-                val hop = rate / 1000
-                val n = y.size / hop
+                // Millisecond i is samples i*rate/1000 up to (i+1)*rate/1000: exact at any rate
+                // (44.1 kHz has 44.1 samples a ms; a fixed 44 ran every time 0.23% late).
+                val n = (y.size.toLong() * 1000 / rate).toInt()
                 val e = FloatArray(n)
                 for (i in 0 until n) {
+                    val a = (i.toLong() * rate / 1000).toInt()
+                    val z = ((i + 1).toLong() * rate / 1000).toInt()
                     var s = 0.0
-                    for (j in 0 until hop) { val v = y[i * hop + j]; s += v * v }
-                    e[i] = sqrt(s / hop).toFloat()
+                    for (j in a until z) { val v = y[j]; s += v * v }
+                    e[i] = sqrt(s / (z - a)).toFloat()
                 }
                 // 5 ms smoothing, then the attack: the rise, never the fall.
                 val env = FloatArray(n)

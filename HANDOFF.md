@@ -54,6 +54,19 @@ achievements, settings.  Campaign.kt: the rules.
   LEVEL_AUDIO=bounce-confident.mp3 LEVEL_BPM=90 LEVEL_PLAN="opening:0-7,
   build:8-11,groove:12-35,breather:36-38,groove:39-43,breather:44-45,
   advanced:46-51,finale:52-59"`, written to `online-levels/level-03`.
+  Level 04's (a beat that speeds up from 477 to 474 ms through the song,
+  and a kick whose sub swells in ~85 ms after its attack, so the beat is
+  followed and notes go on the click): `LEVEL_NUMBER=4 LEVEL_TITLE=Frostline
+  LEVEL_SONG="Punchy Four-on-the-Floor" LEVEL_ARTIST=secretsafe_cc
+  LEVEL_WORLD=frostline LEVEL_AUDIO=punchy-four-on-the-floor.mp3
+  LEVEL_BPM=126 LEVEL_GRID=track LEVEL_HIT=click LEVEL_PLAN="opening:0-8,
+  groove:9-31,breather:32-32,groove:33-47,breather:48-48,groove:49-56,
+  breather:57-63,build:64-66,advanced:67-80,groove:81-84,breather:85-87,
+  finale:88-89"`, written to `online-levels/level-04`.
+  Decode the WAV at the MP3's own rate (`ffmpeg -i x.mp3 -ac 1 -c:a
+  pcm_s16le mono.wav`, no `-ar`): every level so far is 48 kHz. LEVEL_OUT
+  should be an absolute path (Gradle runs the test in `worlds-preview/`), and
+  pass `--rerun`: Gradle does not see the LEVEL_ variables change.
   Re-run `BundledLevelTest` and `HopTest` after any change to a chart.
 - **Next levels (Supabase delivery).** Online levels live in
   `online-levels/level-NN/` with a `publish.json` (unlock, minimum app
