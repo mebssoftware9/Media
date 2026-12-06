@@ -118,7 +118,7 @@ fun PageTabs(pages: List<String>, selected: Int, onSelect: (Int) -> Unit) {
             Box(
                 Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(10.dp))
                     .background(if (on) Brush.horizontalGradient(listOf(Ink.Electric.copy(alpha = 0.5f), Ink.Violet.copy(alpha = 0.5f))) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
-                    .clickable { onSelect(i) },
+                    .clickable { if (i != selected) Sfx.play(Sound.TAP); onSelect(i) },
                 contentAlignment = Alignment.Center
             ) { Text(p.uppercase(), style = Type.Label.copy(color = if (on) Color.White else Ink.Dim)) }
         }

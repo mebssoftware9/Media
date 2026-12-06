@@ -82,6 +82,12 @@ import kotlin.math.max
 /** A finished run, for the results. */
 class Outcome(val level: LoadedLevel, val diff: Difficulty, val run: Run, val reward: Reward)
 
+/**
+ * The song's level in a run: the tracks are mastered to full scale, so the
+ * hits, the count and the finale need room on top or they would clip.
+ */
+private const val MUSIC_LEVEL = 0.70f
+
 /** What the frame shows ahead of the clock: a frame reaches the screen about a vsync later. */
 private const val VISUAL_LEAD_MS = 16L
 
@@ -193,8 +199,22 @@ private fun BoardView(
 
     val duck = remember { floatArrayOf(0f) }
     remember {
+        Sfx.apply(settings)
+        board.onCue = { c ->
+            when (c) {
+                Board.Cue.COUNT -> Sfx.play(Sound.COUNT)
+                Board.Cue.GO -> Sfx.play(Sound.GO)
+                Board.Cue.MILESTONE -> Sfx.play(Sound.MILESTONE)
+                Board.Cue.MILESTONE_BIG -> Sfx.play(Sound.MILESTONE_BIG)
+                Board.Cue.FINALE -> Sfx.play(Sound.FINALE)
+                Board.Cue.FULL_COMBO -> Sfx.play(Sound.FULL_COMBO)
+            }
+        }
         run.onEvent = { e ->
             board.onEvent(e)
+            // The hit's sound, the moment it is judged (a press, or a note let go by).
+            if (e.hold) Sfx.play(Sound.HOLD_DONE)
+            else Sfx.play(Sound.hit(e.judgement), gapMs = if (e.judgement == Judgement.MISS) 90L else 25L)
             if (e.judgement == Judgement.MISS) duck[0] = 1f
             if (settings.haptics && e.judgement != Judgement.MISS && !e.hold) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
@@ -247,7 +267,9 @@ private fun BoardView(
                 duck[0] = max(0f, duck[0] - dt / 0.35f)
                 val end = chart.lastMs
                 val fade = if (judgeNow > end + 1200f) 1f - (judgeNow - end - 1200f) / 1400f else 1f
-                audio.setVolume(fade * (1f - 0.4f * duck[0]))
+                // The finale's impact punches through: the song steps back under it.
+                val impactDuck = if (board.impactAt.isNaN()) 1f else 0.6f
+                audio.setVolume(MUSIC_LEVEL * impactDuck * fade * (1f - 0.4f * duck[0]))
                 if (audio.interrupted) pauseNow()
                 if (!pauseAtMs.isNaN() && !autoPaused && judgeNow >= pauseAtMs) { autoPaused = true; pauseNow() }
                 val impact = board.impactAt
@@ -316,6 +338,7 @@ private fun BoardView(
         if (countdown > 0) {
             Text(countdown.toString(), style = Type.Display.copy(fontSize = 96.sp, color = Color.White), modifier = Modifier.align(Alignment.Center))
             LaunchedEffect(countdown) {
+                Sfx.play(Sound.COUNT)
                 delay(450)
                 if (countdown == 1) {
                     countdown = 0

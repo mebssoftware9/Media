@@ -42,6 +42,9 @@ import kotlin.math.pow
 //  Plain state and drawing: PlayScreen.kt runs it, the HUD is Compose.
 // ============================================================================
 
+/** How much sooner a count-in sound starts than its beat: a sound reaches the ear late. */
+private const val COUNT_SOUND_LEAD_MS = 40f
+
 class Board(
     val level: LevelManifest,
     val chart: Chart,
@@ -127,6 +130,12 @@ class Board(
     private val rnd = java.util.Random(7)
     /** Song time the last note was judged and the impact went off; NaN until then. */
     var impactAt = Float.NaN; private set
+
+    /** The moments that have a sound: the count-in, milestones, the finale. */
+    enum class Cue { COUNT, GO, MILESTONE, MILESTONE_BIG, FINALE, FULL_COMBO }
+    var onCue: ((Cue) -> Unit)? = null
+    private var lastCount = 0
+    private var fullComboCued = false
     private val lastNoteMs = chart.notes.lastOrNull()?.timeMs ?: 0f
 
     /** When each lane lights, ms of song time: one by one, before the count. */
@@ -160,6 +169,7 @@ class Board(
         popLate = if (perfect) 0 else if (e.offsetMs < 0f) -1 else 1
         val m = Milestones.reached(run.combo)
         if (m >= 0) {
+            onCue?.invoke(if (Milestones.combos[m] >= 100) Cue.MILESTONE_BIG else Cue.MILESTONE)
             milestone = m; milestoneAge = 0f
             signal.burstAge = 0f; signal.burstTier = m + 1
             when (m) {
@@ -220,12 +230,24 @@ class Board(
             now < 0f -> 0.30f + 0.15f * ((now - countStartMs) / -countStartMs).coerceIn(0f, 1f)
             else -> 0.45f + 0.55f * smooth((now / openEnd).coerceIn(0f, 1f))
         }
+        // The count-in's sounds, on the beat: 3, 2, 1, GO. A little early,
+        // for the time a sound takes to come out of the speaker.
+        if (now > countStartMs - beat && now < firstBeat + beat) {
+            val k = floor((now + COUNT_SOUND_LEAD_MS - countStartMs) / beat).toInt()
+            if (k != lastCount && k in 1..4) onCue?.invoke(if (k == 4) Cue.GO else Cue.COUNT)
+            lastCount = k
+        }
         // The last note's impact.
         if (impactAt.isNaN() && now >= lastNoteMs && run.judged == run.total) {
             impactAt = now
             signal.impactAge = 0f
             for (l in 0 until 4) { flash[l] = 1f; sparks(l, 14, true) }
             linePulse = 0f
+            onCue?.invoke(Cue.FINALE)
+        }
+        if (!impactAt.isNaN() && !fullComboCued && run.miss == 0 && now - impactAt > 450f) {
+            fullComboCued = true
+            onCue?.invoke(Cue.FULL_COMBO)
         }
         arena.step(dt, signal)
     }

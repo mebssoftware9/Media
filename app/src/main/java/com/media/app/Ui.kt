@@ -25,6 +25,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,6 +78,7 @@ fun GlowButton(
     colors: List<Color> = listOf(Ink.Electric, Ink.Violet),
     enabled: Boolean = true,
     height: Dp = 58.dp,
+    sound: Sound = Sound.TAP,
     onClick: () -> Unit
 ) {
     val src = remember { MutableInteractionSource() }
@@ -97,7 +103,7 @@ fun GlowButton(
             .clip(shape)
             .background(if (enabled) Brush.horizontalGradient(colors) else Brush.horizontalGradient(listOf(Ink.Fill, Ink.Fill)))
             .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.05f))), shape)
-            .clickable(interactionSource = src, indication = null, enabled = enabled, onClick = onClick)
+            .clickable(interactionSource = src, indication = null, enabled = enabled) { Sfx.play(sound); onClick() }
             .padding(horizontal = 26.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -128,7 +134,7 @@ fun GhostButton(
             .clip(shape)
             .background(Ink.Fill)
             .border(1.dp, Ink.LineStrong, shape)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled) { Sfx.play(Sound.TAP); onClick() }
             .padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -151,7 +157,7 @@ fun RoundIcon(icon: ImageVector, description: String, modifier: Modifier = Modif
             .clip(CircleShape)
             .background(Ink.Panel)
             .border(1.dp, Ink.Line, CircleShape)
-            .clickable(onClick = onClick),
+            .clickable { Sfx.play(Sound.TAP); onClick() },
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(size * 0.5f))
@@ -240,7 +246,7 @@ fun DifficultyPicker(selected: Difficulty, onSelect: (Difficulty) -> Unit, modif
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (on) Brush.verticalGradient(listOf(c.copy(alpha = 0.42f), c.copy(alpha = 0.16f))) else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent)))
                     .then(if (on) Modifier.border(1.dp, c.copy(alpha = 0.9f), RoundedCornerShape(12.dp)) else Modifier)
-                    .clickable { onSelect(d) },
+                    .clickable { if (d != selected) Sfx.play(Sound.TAP); onSelect(d) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -380,5 +386,19 @@ fun LevelEmblem(level: CampaignLevel, modifier: Modifier = Modifier, size: Dp = 
         drawPath(core, Color.White)
         // The stage.
         drawLine(Color.White.copy(alpha = 0.85f), Offset(s * 0.16f, cy + s * 0.02f), Offset(s * 0.84f, cy + s * 0.02f), strokeWidth = s * 0.035f, cap = StrokeCap.Round)
+    }
+}
+
+/** Four bars moving as music does: the menus' song is playing. */
+@Composable
+fun NowPlaying(color: Color, modifier: Modifier = Modifier) {
+    val t by rememberInfiniteTransition(label = "eq").animateFloat(0f, 1f, infiniteRepeatable(tween(1904, easing = LinearEasing)), label = "eq")
+    Canvas(modifier.size(width = 28.dp, height = 22.dp)) {
+        val w = size.width / 7f
+        for (i in 0 until 4) {
+            val ph = (t * 4f + i * 0.37f) * 2f * PI.toFloat()
+            val h = size.height * (0.30f + 0.70f * (0.5f + 0.5f * sin(ph + i)).let { it * it })
+            drawRoundRect(color, Offset(i * w * 2f, size.height - h), Size(w, h), androidx.compose.ui.geometry.CornerRadius(w / 2f))
+        }
     }
 }

@@ -202,7 +202,7 @@ private fun FeaturedCard(
             Spacer(Modifier.height(12.dp))
             DifficultyPicker(diff, onDiff, Modifier.fillMaxWidth(), stars = { progress.record(level.number, it)?.stars ?: 0 })
             Spacer(Modifier.height(14.dp))
-            GlowButton("Play", Modifier.fillMaxWidth(), icon = Icons.Rounded.PlayArrow, height = 62.dp, onClick = onPlay)
+            GlowButton("Play", Modifier.fillMaxWidth(), icon = Icons.Rounded.PlayArrow, height = 62.dp, sound = Sound.PLAY, onClick = onPlay)
         }
     }
 }
@@ -232,7 +232,7 @@ private fun DailyStrip(progress: Progress, onOpen: () -> Unit) {
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((c, v) in list) ChallengeTile(c, v, Modifier.weight(1f).clickable(onClick = onOpen))
+            for ((c, v) in list) ChallengeTile(c, v, Modifier.weight(1f).clickable { Sfx.play(Sound.TAP); onOpen() })
         }
     }
 }
@@ -269,7 +269,7 @@ fun NavBar(selected: Tab, onTab: (Tab) -> Unit) {
             for (t in Tab.entries) {
                 val on = t == selected
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { onTab(t) }.padding(vertical = 6.dp),
+                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { if (t != selected) Sfx.play(Sound.TAP); onTab(t) }.padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(

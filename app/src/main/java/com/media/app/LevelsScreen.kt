@@ -50,8 +50,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.media3.common.MediaItem
-import androidx.media3.exoplayer.ExoPlayer
 
 // ============================================================================
 //  LEVELS - the campaign: every level as a card on one path, and a level's
@@ -116,7 +114,7 @@ private fun LevelCard(l: CampaignLevel, open: Boolean, progress: Progress, onCli
     val m = remember(l) { Levels.manifest(context, l) }
     val here = l.asset != null
     val c = Color(l.world.primary)
-    Panel(Modifier.fillMaxWidth().clickable(enabled = open && here, onClick = onClick), accent = if (open) c else Ink.Line, padding = 0.dp) {
+    Panel(Modifier.fillMaxWidth().clickable(enabled = open && here) { Sfx.play(Sound.TAP); onClick() }, accent = if (open) c else Ink.Line, padding = 0.dp) {
         Column {
             Box(Modifier.fillMaxWidth().height(if (l.number == 1) 150.dp else 104.dp)) {
                 LevelArt(l.world, Modifier.fillMaxSize(), locked = !open, horizon = 0.78f, seed = l.number.toLong())
@@ -201,10 +199,6 @@ fun LevelScreen(level: CampaignLevel, onPlay: (Difficulty) -> Unit, onBack: () -
     var diff by remember { mutableStateOf(progress.settings.difficulty) }
     var loaded by remember { mutableStateOf<LoadedLevel?>(null) }
     androidx.compose.runtime.LaunchedEffect(level) { loaded = Levels.load(context, level) }
-    // The preview: the track from its first drop, while this screen is up.
-    var previewing by remember { mutableStateOf(false) }
-    val preview = remember { ExoPlayer.Builder(context).build() }
-    DisposableEffect(Unit) { onDispose { preview.release() } }
     androidx.activity.compose.BackHandler { onBack() }
 
     // The arena fills what the level's details leave, its stage low in it,
@@ -229,18 +223,8 @@ fun LevelScreen(level: CampaignLevel, onPlay: (Difficulty) -> Unit, onBack: () -
                     Text(m.songTitle, style = Type.Section)
                     Text("${m.artist}  ·  ${durationText(m.durationMs.toLong())}  ·  ${m.bpm.toInt()} BPM", style = Type.Small.copy(color = Ink.Dim))
                 }
-                RoundIcon(if (previewing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (previewing) "Stop preview" else "Preview", size = 48.dp, tint = Ink.ElectricBright) {
-                    if (previewing) { preview.pause(); previewing = false } else {
-                        val l = loaded ?: return@RoundIcon
-                        if (preview.mediaItemCount == 0) {
-                            preview.setMediaItem(MediaItem.Builder().setUri(l.audio).setClippingConfiguration(
-                                MediaItem.ClippingConfiguration.Builder().setStartPositionMs((m.sections.firstOrNull { it.role == "groove" }?.startMs ?: 30000f).toLong()).build()
-                            ).build())
-                            preview.prepare()
-                        }
-                        preview.play(); previewing = true
-                    }
-                }
+                // The menus play this level's song while its screen is up.
+                if (progress.settings.musicVolume > 0.001f) NowPlaying(Ink.ElectricBright)
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -272,8 +256,7 @@ fun LevelScreen(level: CampaignLevel, onPlay: (Difficulty) -> Unit, onBack: () -
             }
         }
         Spacer(Modifier.height(14.dp))
-        GlowButton("Play", Modifier.fillMaxWidth().padding(horizontal = 16.dp), icon = Icons.Rounded.PlayArrow, height = 62.dp, enabled = loaded != null) {
-            preview.pause(); previewing = false
+        GlowButton("Play", Modifier.fillMaxWidth().padding(horizontal = 16.dp), icon = Icons.Rounded.PlayArrow, height = 62.dp, enabled = loaded != null, sound = Sound.PLAY) {
             onPlay(diff)
         }
         Spacer(Modifier.height(14.dp))

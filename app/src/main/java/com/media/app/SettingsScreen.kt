@@ -30,6 +30,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -96,6 +98,16 @@ fun SettingsScreen(onCalibrate: () -> Unit, onTab: (Tab) -> Unit) {
                     Setting("Starting difficulty", "What a level opens on.") {}
                     DifficultyPicker(s.difficulty, { progress.update(s.copy(difficulty = it)) }, Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
+                Group("Sound") {
+                    Level("Music", "The last level's song, in the menus.", s.musicVolume) { progress.update(s.copy(musicVolume = it)) }
+                    Divider()
+                    Level("Effects", "The count-in, milestones, the finale, the results.", s.effectsVolume, onDone = { Sfx.play(Sound.STAR) }) { progress.update(s.copy(effectsVolume = it)) }
+                    Divider()
+                    Toggle("Hit sounds", s.hitSounds, "A sound on every note you hit.") {
+                        progress.update(s.copy(hitSounds = it))
+                        if (it) Sfx.play(Sound.HIT_PERFECT)
+                    }
+                }
                 Group("Audio timing") {
                     Setting("Offset", "Positive when the music reaches you late, as with Bluetooth.") {
                         Stepper("${if (s.offsetMs > 0) "+" else ""}${s.offsetMs} ms", { progress.update(s.copy(offsetMs = (s.offsetMs - 5).coerceAtLeast(-300))) }, { progress.update(s.copy(offsetMs = (s.offsetMs + 5).coerceAtMost(500))) })
@@ -144,6 +156,24 @@ private fun Setting(title: String, sub: String, control: @Composable () -> Unit)
         }
         Spacer(Modifier.width(12.dp))
         control()
+    }
+}
+
+/** A volume, 0..1, as a slider with its percentage. [onDone]: when the finger lifts. */
+@Composable
+private fun Level(title: String, sub: String, value: Float, onDone: (() -> Unit)? = null, onChange: (Float) -> Unit) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = Type.Strong.copy(fontWeight = FontWeight(700)))
+                Text(sub, style = Type.Small.copy(color = Ink.Dim))
+            }
+            Text(if (value <= 0.001f) "Off" else "${(value * 100).roundToInt()}%", style = Type.Strong.copy(fontWeight = FontWeight(800), color = if (value <= 0.001f) Ink.Faint else Ink.Text))
+        }
+        Slider(
+            value = value, onValueChange = { onChange((it * 20).roundToInt() / 20f) }, onValueChangeFinished = onDone,
+            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Ink.Electric, inactiveTrackColor = Ink.Raised, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent)
+        )
     }
 }
 

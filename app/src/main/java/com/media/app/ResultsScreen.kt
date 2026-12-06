@@ -71,11 +71,24 @@ fun ResultsScreen(outcome: Outcome, onReplay: () -> Unit, onNext: (CampaignLevel
     val rest = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         launch { score.animateTo(1f, tween(1400, easing = FastOutSlowInEasing)) }
+        // The count: a tick as the score climbs, rising with it, slowing as it slows.
+        if (s.score > 0) launch {
+            var last = -1f
+            while (score.value < 0.995f) {
+                val v = score.value
+                if (v - last > 0.035f) { Sfx.play(Sound.TICK, rate = 0.85f + 0.65f * v); last = v }
+                delay(40)
+            }
+        }
         delay(350)
         for (i in 0 until stars) {
             launch { lit[i].animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)) }
+            // Each star a step higher: A, B, E.
+            Sfx.play(Sound.STAR, rate = STAR_RATES[i], gapMs = 0L)
             delay(280)
         }
+        if (reward.newRecord) { delay(220); Sfx.play(Sound.RECORD) }
+        if (reward.levelAfter > reward.levelBefore) launch { delay(900); Sfx.play(Sound.LEVEL_UP) }
         rest.animateTo(1f, tween(500))
     }
     val next = Campaign.next(outcome.level.campaign.number)
@@ -147,7 +160,7 @@ fun ResultsScreen(outcome: Outcome, onReplay: () -> Unit, onNext: (CampaignLevel
                 if (nextPlayable) {
                     GlowButton("Next level", Modifier.fillMaxWidth(), icon = Icons.Rounded.SkipNext) { onNext(next) }
                 } else {
-                    GlowButton("Replay", Modifier.fillMaxWidth(), icon = Icons.Rounded.Replay, onClick = onReplay)
+                    GlowButton("Replay", Modifier.fillMaxWidth(), icon = Icons.Rounded.Replay, sound = Sound.PLAY, onClick = onReplay)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -159,6 +172,8 @@ fun ResultsScreen(outcome: Outcome, onReplay: () -> Unit, onNext: (CampaignLevel
         }
     }
 }
+
+private val STAR_RATES = floatArrayOf(1f, 1.1225f, 1.4983f)
 
 @Composable
 private fun Big(label: String, value: String, modifier: Modifier) {

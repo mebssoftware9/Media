@@ -68,6 +68,28 @@ each file's size and sha256, sections, beats), `chart-easy|normal|hard.json`,
 `bands.bin` (the song's three bands at 50 Hz, for the arena) and
 `deep-impact.mp3`.
 
+## Sound
+
+The game's own sounds are made for Via by `tools/make_sounds.py` (numpy and
+ffmpeg, no samples): a hit for each judgement, a miss, a hold's end, the
+count-in on the song's beat, combo milestones, the finale's impact and a full
+combo, the results' count-up, stars, record and level up, button taps and the
+Play rush. They are 17 small OGGs at 48 kHz in `res/raw` (about 330 KB), built
+on A and E with no third so they sit over Level 01 (A minor). `Sfx.kt` plays
+them through a SoundPool, each at its own level.
+
+In a run the song plays at 70%: the tracks are mastered to full scale, and the
+hits and the finale need room on top. It steps back under the finale's impact.
+
+The menus play the song of the level played last (Level 01 to begin with),
+looping from its first groove (`MenuMusic.kt`), and a level's own screen plays
+that level. They stay quiet when the player already has music on in another
+app. Settings > Sound sets the music and effects volumes and the hit sounds.
+
+```bash
+python3 tools/make_sounds.py          # rewrites app/src/main/res/raw/sfx_*.ogg
+```
+
 ## Timing
 
 Bluetooth headphones play everything a little late. Settings > Audio timing
@@ -87,6 +109,7 @@ target 36. Application id `app.devbangs.media`, namespace `com.media.app`.
 | `Levels.kt` | Finds a level's files (bundled assets today) |
 | `Chart.kt`, `Run.kt` | Notes; judging, score, combo, milestones |
 | `GameAudio.kt` | ExoPlayer and the clock notes are judged against |
+| `Sfx.kt`, `MenuMusic.kt` | The game's sounds; the last level's song under the menus |
 | `Arena.kt` | Each level's world, drawn live, and the art on every card |
 | `PlayBoard.kt`, `PlayScreen.kt` | The lanes and their feedback; the run from preparing to results, HUD and pause |
 | `HomeScreen.kt`, `LevelsScreen.kt`, `ResultsScreen.kt`, `HubScreen.kt`, `SettingsScreen.kt` | The other screens, and the tap test |

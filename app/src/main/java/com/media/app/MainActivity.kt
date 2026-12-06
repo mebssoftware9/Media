@@ -52,6 +52,8 @@ class MainActivity : ComponentActivity() {
             window.isStatusBarContrastEnforced = false
         }
         super.onCreate(savedInstanceState)
+        Sfx.init(this)
+        Sfx.apply(Progress.get(this).settings)
         launch = DebugLaunch.from(intent)
         setContent {
             LightIcons()
@@ -124,16 +126,28 @@ private fun GameApp(launch: DebugLaunch?) {
             "settings" -> Screen.Tabbed(Tab.SETTINGS)
             "calibrate" -> Screen.Calibrate
             "level" -> Screen.Level(l)
-            "play" -> { plays++; Screen.Play(l, launch.diff ?: progress.settings.difficulty, plays, launch.autoplay, launch.pauseAt) }
+            "play" -> { plays++; progress.played(l.number); Screen.Play(l, launch.diff ?: progress.settings.difficulty, plays, launch.autoplay, launch.pauseAt) }
             else -> Screen.Tabbed(Tab.HOME)
         }
     }
 
     fun play(l: CampaignLevel, d: Difficulty) {
         plays++
+        progress.played(l.number)
         screen = Screen.Play(l, d, plays)
     }
     fun tab(t: Tab) { screen = Screen.Tabbed(t) }
+
+    // The menus' music: the last level's song; a level's screen plays its own;
+    // the results bring it back once the stars are in. Off for a run.
+    val musicLevel = when (val s = screen) {
+        is Screen.Tabbed -> Campaign.levels.firstOrNull { it.number == progress.lastLevel && it.asset != null } ?: Campaign.levels.first()
+        is Screen.Level -> s.level
+        is Screen.Results -> s.outcome.level.campaign
+        else -> null
+    }
+    val track = remember(musicLevel) { musicLevel?.let { MenuTrack.of(context, it) } }
+    MenuMusic(track, progress.settings.musicVolume, delayMs = if (screen is Screen.Results) 2600L else 0L)
 
     when (val s = screen) {
         is Screen.Tabbed -> {

@@ -28,14 +28,21 @@ class GameSettings(
     val effects: Boolean = true,
     /** Softer bursts and no strobing beams. */
     val reducedFlash: Boolean = false,
-    val difficulty: Difficulty = Difficulty.NORMAL
+    val difficulty: Difficulty = Difficulty.NORMAL,
+    /** The menus' music (the last level's song), 0..1; 0 is off. */
+    val musicVolume: Float = 0.6f,
+    /** The game's sounds, 0..1. */
+    val effectsVolume: Float = 0.8f,
+    /** A sound on every note hit. */
+    val hitSounds: Boolean = true
 ) {
     fun lookMs(d: Difficulty): Float = d.lookMs * 5f / speed.coerceIn(1, 10)
 
     fun copy(
         offsetMs: Int = this.offsetMs, speed: Int = this.speed, haptics: Boolean = this.haptics,
-        effects: Boolean = this.effects, reducedFlash: Boolean = this.reducedFlash, difficulty: Difficulty = this.difficulty
-    ) = GameSettings(offsetMs, speed, haptics, effects, reducedFlash, difficulty)
+        effects: Boolean = this.effects, reducedFlash: Boolean = this.reducedFlash, difficulty: Difficulty = this.difficulty,
+        musicVolume: Float = this.musicVolume, effectsVolume: Float = this.effectsVolume, hitSounds: Boolean = this.hitSounds
+    ) = GameSettings(offsetMs, speed, haptics, effects, reducedFlash, difficulty, musicVolume, effectsVolume, hitSounds)
 }
 
 /** A level's best on one difficulty. */
@@ -118,7 +125,20 @@ class Progress private constructor(context: Context) : Records {
             .putBoolean("haptics", s.haptics).putBoolean("effects", s.effects)
             .putBoolean("reducedFlash", s.reducedFlash)
             .putString("difficulty", s.difficulty.name)
+            .putFloat("musicVolume", s.musicVolume).putFloat("effectsVolume", s.effectsVolume)
+            .putBoolean("hitSounds", s.hitSounds)
             .apply()
+        Sfx.apply(s)
+    }
+
+    /** The level whose song plays in the menus: the one played last (Level 01 to begin with). */
+    var lastLevel by mutableIntStateOf(prefs.getInt("lastLevel", 1))
+        private set
+
+    fun played(level: Int) {
+        if (lastLevel == level) return
+        lastLevel = level
+        prefs.edit().putInt("lastLevel", level).apply()
     }
 
     fun sawHowTo() {
@@ -253,7 +273,8 @@ class Progress private constructor(context: Context) : Records {
     private fun loadSettings() = GameSettings(
         prefs.getInt("offset", 0), prefs.getInt("speed", 5), prefs.getBoolean("haptics", true),
         prefs.getBoolean("effects", true), prefs.getBoolean("reducedFlash", false),
-        runCatching { Difficulty.valueOf(prefs.getString("difficulty", "NORMAL")!!) }.getOrDefault(Difficulty.NORMAL)
+        runCatching { Difficulty.valueOf(prefs.getString("difficulty", "NORMAL")!!) }.getOrDefault(Difficulty.NORMAL),
+        prefs.getFloat("musicVolume", 0.6f), prefs.getFloat("effectsVolume", 0.8f), prefs.getBoolean("hitSounds", true)
     )
 
     private fun loadProfile() = Profile(
