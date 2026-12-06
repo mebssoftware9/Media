@@ -196,7 +196,9 @@ publishing, delete the secret, or revoke the key in Supabase.
 
 If the run says writing the catalogue was refused, run
 `supabase/schema.sql` again (step 2): it grants the catalogue to the
-secret key.
+secret key. Run it again too if a row "violates check constraint
+levels_world_id_check": projects set up before 8.4.0 took only the first
+five worlds, and the schema now takes any world the game names.
 
 ## 7. Costs and limits
 

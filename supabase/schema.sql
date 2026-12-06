@@ -30,9 +30,8 @@ create table if not exists public.levels (
   -- As in its level.json: "level_03".
   song_id                text not null unique,
   title                  text not null,
-  -- The arena it plays in. A new world needs a game update first.
-  world_id               text not null
-                         check (world_id in ('deep-impact', 'void', 'overload', 'frostline', 'aftershock')),
+  -- The arena it plays in, named by the game (see below).
+  world_id               text not null check (world_id ~ '^[a-z][a-z0-9-]{1,31}$'),
   song_title             text not null,
   artist                 text not null,
   -- Where its files are in game-assets: "levels/level-03".
@@ -54,6 +53,23 @@ create table if not exists public.levels (
   published_at           timestamptz,
   updated_at             timestamptz not null default now()
 );
+
+-- Worlds are the game's to name: any short lower-case name is let in.
+-- tools/pack_level.py checks it is a world the game has, and a level in a new
+-- world gets the minimum_client_version of the game that brought the world.
+-- (Projects made before 8.4.0 listed the first five worlds; this replaces that.)
+do $$
+declare c text;
+begin
+  for c in select conname from pg_constraint
+           where conrelid = 'public.levels'::regclass and contype = 'c'
+             and pg_get_constraintdef(oid) like '%world_id%'
+  loop
+    execute format('alter table public.levels drop constraint %I', c);
+  end loop;
+end $$;
+alter table public.levels add constraint levels_world_id_check
+  check (world_id ~ '^[a-z][a-z0-9-]{1,31}$');
 
 alter table public.levels enable row level security;
 
