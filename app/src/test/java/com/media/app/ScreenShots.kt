@@ -190,6 +190,7 @@ class ScreenShots {
         val lostAt = hop.run.lostAtMs
         val points = hop.takeUpPoints(lostAt)
         val times = FloatArray(points.size) { hop.pads[points[it]].timeMs }
+        Ads.pretendEnabled()
         shot("09b-lose") {
             Box(Modifier.fillMaxSize()) {
                 BoardAt(l, d, hop, lostAt + 1400f)

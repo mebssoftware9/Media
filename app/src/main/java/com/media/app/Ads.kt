@@ -165,6 +165,9 @@ object Ads {
         a.show(activity) { earned = true }
     }
 
+    /** The screens rendered on the JVM (ScreenShots): drawn as they are with ads on. */
+    internal fun pretendEnabled() { enabled = true }
+
     /** Settings' "Privacy choices": the consent form again. */
     fun privacyChoices(activity: Activity) {
         if (off) return

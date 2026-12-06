@@ -20,11 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -141,8 +139,9 @@ internal fun LoseCard(
                 }
                 Spacer(Modifier.height(2.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GhostButton("Restart", Modifier.weight(1f), icon = Icons.Rounded.Replay, enabled = !Ads.showing, onClick = onRestart)
-                    GhostButton("Quit", Modifier.weight(1f), icon = Icons.AutoMirrored.Rounded.ExitToApp, enabled = !Ads.showing, onClick = onQuit)
+                    // Words only: with an icon, RESTART does not fit half the card.
+                    GhostButton("Restart", Modifier.weight(1f), enabled = !Ads.showing, onClick = onRestart)
+                    GhostButton("Quit", Modifier.weight(1f), enabled = !Ads.showing, onClick = onQuit)
                 }
             }
         }
@@ -216,7 +215,7 @@ private fun nearest(times: FloatArray, t: Float): Int {
 @Composable
 private fun Scrubber(times: FloatArray, pick: Int, lostAtMs: Float, total: Float, onPick: (Int) -> Unit) {
     Canvas(
-        Modifier.fillMaxWidth().height(40.dp).pointerInput(times) {
+        Modifier.fillMaxWidth().height(52.dp).pointerInput(times) {
             fun at(x: Float) = onPick(nearest(times, (x / size.width).coerceIn(0f, 1f) * total))
             awaitEachGesture {
                 val down = awaitFirstDown()
@@ -245,14 +244,15 @@ private fun Scrubber(times: FloatArray, pick: Int, lostAtMs: Float, total: Float
         // To play again: from the point to the fall.
         if (fx > px) drawRoundRect(Ink.Bad.copy(alpha = 0.35f), Offset(px, y - r), Size(fx - px, bh), CornerRadius(r))
         drawRoundRect(Color.White.copy(alpha = 0.35f), Offset(0f, y - r), Size(w, bh), CornerRadius(r), style = Stroke(1.dp.toPx()))
-        // The fall: a red notch over the line.
-        val n = 6.dp.toPx()
-        drawPath(Path().apply { moveTo(fx - n, y - r - n * 1.5f); lineTo(fx + n, y - r - n * 1.5f); lineTo(fx, y - r - 1f); close() }, Ink.Bad)
-        drawLine(Ink.Bad, Offset(fx, y - r), Offset(fx, y + r), 2.dp.toPx())
         // The handle.
         val hr = 11.dp.toPx()
         drawCircle(Ink.Pink.copy(alpha = 0.28f), hr * 1.9f, Offset(px, y))
         drawCircle(Color.White, hr, Offset(px, y))
         drawCircle(Ink.Magenta, hr, Offset(px, y), style = Stroke(3.dp.toPx()))
+        // The fall: a red line through the track, its notch above the handle's reach.
+        val n = 5.dp.toPx()
+        val tip = y - hr - 3.dp.toPx()
+        drawLine(Ink.Bad, Offset(fx, tip), Offset(fx, y + r), 2.dp.toPx())
+        drawPath(Path().apply { moveTo(fx - n, tip - n * 1.6f); lineTo(fx + n, tip - n * 1.6f); lineTo(fx, tip); close() }, Ink.Bad)
     }
 }
