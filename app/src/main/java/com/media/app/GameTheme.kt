@@ -7,13 +7,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 // ============================================================================
-//  THE LOOK - midnight blue and near-black, electric blue and violet for
-//  what is live, amber and gold kept for what is worth the most
+//  THE LOOK - neon over a night sky: electric blue, violet and magenta for
+//  what is live, cyan edges, gold kept for what is worth the most; Exo 2
+//  heavy italic for the game's voice
 //
 //  Each lane has its colour for good: 1 electric blue, 2 violet, 3 amber,
 //  4 cyan. Nothing else in the game uses those four as a fill, so a lane is
@@ -35,9 +39,10 @@ object Ink {
     val Fill = Color(0x149FB4FF)
     val FillStrong = Color(0x269FB4FF)
 
-    val Text = Color(0xFFEEF2FF)
-    val Dim = Color(0xFF9AA6C8)
-    val Faint = Color(0xFF5D6890)
+    val Text = Color(0xFFF4F2FF)
+    /** Lavender: second lines, never grey. */
+    val Dim = Color(0xFFC3C2F5)
+    val Faint = Color(0xFF8E92D8)
 
     /** Electric blue: the primary accent. */
     val Electric = Color(0xFF2E7BFF)
@@ -49,6 +54,14 @@ object Ink {
     /** High value only: stars, records, rewards. */
     val Gold = Color(0xFFFFC857)
     val GoldDeep = Color(0xFFE09A1F)
+
+    /** Neon magenta and pink: the title's colours, the brightest edges. */
+    val Magenta = Color(0xFFE040FB)
+    val Pink = Color(0xFFFF4FD8)
+    /** The glossy button: blue into violet into magenta. */
+    val Glossy = listOf(Color(0xFF2F6BFF), Color(0xFF7C3AED), Color(0xFFD946EF))
+    /** A neon edge, round a panel: cyan, violet, magenta. */
+    val Edge = listOf(Color(0xFF22D3EE), Color(0xFF8B5CF6), Color(0xFFE040FB))
 
     val Good = Color(0xFF3BE0A0)
     val Bad = Color(0xFFFF4D6D)
@@ -72,9 +85,20 @@ object Ink {
     }
 }
 
-/** Inter at its real weights (the font is variable): no faked bold anywhere. */
+/** Inter at its real weights (the font is variable): no faked bold anywhere. Body text. */
 val Inter = FontFamily(
     listOf(400, 500, 600, 700, 800, 900).map { Font(R.font.inter_variable, FontWeight(it)) }
+)
+
+/**
+ * Exo 2 (SIL OFL, assets/licenses): the game's voice. Heavy italic for
+ * titles, buttons and big numbers; bold upright for labels.
+ */
+val Exo = FontFamily(
+    Font(R.font.exo2_bold, FontWeight(700)),
+    Font(R.font.exo2_bold_italic, FontWeight(700), FontStyle.Italic),
+    Font(R.font.exo2_extrabold_italic, FontWeight(800), FontStyle.Italic),
+    Font(R.font.exo2_black_italic, FontWeight(900), FontStyle.Italic)
 )
 
 object Type {
@@ -82,20 +106,27 @@ object Type {
         fontFamily = Inter, fontWeight = FontWeight(weight), fontSize = size.sp,
         letterSpacing = (tracking / size).em, lineHeight = (size * line).sp, color = Ink.Text
     )
+    private fun exo(size: Float, weight: Int, italic: Boolean, tracking: Float = 0f, line: Float = 1.15f) = TextStyle(
+        fontFamily = Exo, fontWeight = FontWeight(weight), fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
+        fontSize = size.sp, letterSpacing = (tracking / size).em, lineHeight = (size * line).sp, color = Ink.Text,
+        shadow = Shadow(Color(0x9910052E), Offset(0f, 3f), 8f)
+    )
     /** The level's name on its own screen. */
-    val Display = t(46f, 900, -1.2f, 1.0f)
-    val Hero = t(36f, 900, -0.8f, 1.05f)
-    val Title = t(24f, 800, -0.4f, 1.15f)
-    val Section = t(17f, 700, -0.1f)
+    val Display = exo(46f, 900, true, 0f, 1.0f)
+    val Hero = exo(40f, 900, true, 0f, 1.05f)
+    val Title = exo(25f, 900, true, 0.2f, 1.15f)
+    val Section = exo(18f, 800, true, 0.2f)
     val Body = t(15f, 400, 0f, 1.4f)
-    val Strong = t(15f, 600, 0f)
+    val Strong = t(15f, 700, 0f)
     val Small = t(13f, 500, 0f, 1.35f)
-    /** Upper-case labels, spaced out: LEVEL 01, DAILY CHALLENGES. */
-    val Label = t(11f, 700, 1.6f)
-    val LabelBig = t(13f, 800, 2.2f)
-    val Number = t(22f, 800, -0.3f)
-    val NumberBig = t(30f, 900, -0.6f)
-    val Button = t(16f, 800, 1.2f)
+    /** Upper-case labels: LEVEL 01, CAMPAIGN. */
+    val Label = exo(12f, 700, false, 0.9f)
+    val LabelBig = exo(16f, 700, false, 1.1f)
+    /** A heading over a group: DAILY CHALLENGES. */
+    val Heading = exo(18f, 800, true, 0.4f)
+    val Number = exo(22f, 800, true, 0f)
+    val NumberBig = exo(30f, 900, true, 0f)
+    val Button = exo(22f, 900, true, 1.0f)
 }
 
 @Composable

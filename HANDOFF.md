@@ -26,6 +26,14 @@ achievements, settings.  Campaign.kt: the rules.
 
 ## Things to know
 
+- **The look.** `GameTheme.kt` holds the colours (`Ink`: `Glossy` is the
+  PLAY button's blue to violet to magenta, `Edge` the neon border of every
+  panel) and the type (`Type`: Exo 2 bold italic for titles, numbers and
+  buttons; Inter for reading text). `Ui.kt` holds the parts: `Panel`
+  (glass with a neon edge), `GlowButton`, `DifficultyPicker`, `Stars` (gold,
+  or navy to earn), `Modifier.neonGlow`. The home's HOPSODY title is a
+  picture painted by `tools/make_logo.py`; run it again to change it. The
+  screens show song titles, never artists.
 - **Making a level.** `LevelMaker` (worlds-preview tests) charts a track:
   `LEVEL_WAV` (mono WAV of the master), `LEVEL_MP3`, `LEVEL_OUT`, and
   `LEVEL_PLAN` ("opening:0-9,build:10-16,..." in bars) for an authored

@@ -32,7 +32,23 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
@@ -70,7 +86,7 @@ import androidx.compose.ui.unit.sp
 
 enum class Tab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Rounded.Home),
-    LEVELS("Levels", Icons.Rounded.Map),
+    LEVELS("Levels", Icons.Rounded.BarChart),
     HUB("Hub", Icons.Rounded.EmojiEvents),
     SETTINGS("Settings", Icons.Rounded.Settings)
 }
@@ -85,26 +101,30 @@ fun HomeScreen(onPlay: (CampaignLevel, Difficulty) -> Unit, onTab: (Tab) -> Unit
     var diff by remember { mutableStateOf(progress.settings.difficulty) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Ink.Ground)) {
-        // Deep Impact's world, alive, and the game's name in its sky.
-        val horizon = ArtHeight * 0.50f
-        LevelArt(World.DEEP_IMPACT, Modifier.fillMaxWidth().height(ArtHeight), animated = true, horizon = 0.50f, core = false)
-        Box(
-            Modifier.fillMaxWidth().height(ArtHeight)
-                .background(Brush.verticalGradient(0f to Color(0x8803050C), 0.18f to Color.Transparent, 0.62f to Color.Transparent, 1f to Ink.Ground))
-        )
-        Wordmark(maxWidth, Modifier.fillMaxWidth().padding(top = horizon - 150.dp))
+        // Deep Impact's world, alive; the game's name in its sky, under the player's bar; a
+        // path of tiles running out of its horizon with the orb hopping down it on the beat.
         val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val titleWidth = (maxWidth * 0.88f).coerceAtMost(440.dp)
+        val titleTop = statusTop + PlayerBarHeight - 6.dp
+        val horizon = titleTop + titleWidth * TitleAspect + 34.dp
+        val artHeight = maxOf(ArtHeight, horizon + 260.dp)
+        LevelArt(World.DEEP_IMPACT, Modifier.fillMaxWidth().height(artHeight), animated = true, horizon = horizon / artHeight, core = false)
+        Box(
+            Modifier.fillMaxWidth().height(artHeight)
+                .background(Brush.verticalGradient(0f to Color(0x8803050C), 0.16f to Color.Transparent, 0.70f to Color.Transparent, 1f to Ink.Ground))
+        )
+        HopPathHero(Modifier.fillMaxWidth().padding(top = horizon - 6.dp).height(150.dp))
+        Title(titleWidth, Modifier.fillMaxWidth().padding(top = titleTop))
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             PlayerBar(progress, onSettings = { onTab(Tab.SETTINGS) })
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // The card starts under the stage and its name, wherever the
-                // status bar ends.
-                Spacer(Modifier.height((horizon + 56.dp - statusTop - PlayerBarHeight).coerceAtLeast(12.dp)))
+                // The card starts under the path's first tiles, wherever the status bar ends.
+                Spacer(Modifier.height((horizon + 112.dp - statusTop - PlayerBarHeight).coerceAtLeast(12.dp)))
                 FeaturedCard(featured, manifest, progress, diff, onDiff = { diff = it; progress.update(progress.settings.copy(difficulty = it)) }, onPlay = { onPlay(featured, diff) })
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(20.dp))
                 DailyStrip(progress, onOpen = { onTab(Tab.HUB) })
                 Spacer(Modifier.height(16.dp))
             }
@@ -115,30 +135,85 @@ fun HomeScreen(onPlay: (CampaignLevel, Difficulty) -> Unit, onTab: (Tab) -> Unit
 
 private val ArtHeight = 560.dp
 private val PlayerBarHeight = 66.dp
+private const val TitleAspect = 532f / 1368f   // hopsody_title.webp, height over width
 
-/** HOPSODY over the world's sky, glowing, and the line under it. */
+/** The title (tools/make_logo.py paints it) over the world's sky, and the line under it. */
 @Composable
-private fun Wordmark(width: Dp, modifier: Modifier = Modifier) {
-    val size = with(LocalDensity.current) { (width * 0.15f).coerceAtMost(76.dp).toSp() }
-    val shade = Shadow(Color(0xDD1A0640), Offset(0f, 8f), 24f)
+private fun Title(width: Dp, modifier: Modifier = Modifier) {
+    val shade = Shadow(Color(0xDD1A0640), Offset(0f, 4f), 14f)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            "HOPSODY",
-            style = Type.Display.copy(
-                fontSize = size, lineHeight = size, letterSpacing = 0.06.em, fontWeight = FontWeight(900),
-                brush = Brush.verticalGradient(listOf(Color.White, Color(0xFFFFD6F6), Color(0xFFFF7AD6), Color(0xFFB57BFF))),
-                shadow = shade
-            ),
-            maxLines = 1, softWrap = false,
-            // The letter spacing trails the last letter; this centres the word.
-            modifier = Modifier.padding(start = width * 0.01f)
+        Image(
+            painterResource(R.drawable.hopsody_title), contentDescription = "Hopsody",
+            modifier = Modifier.width(width).height(width * TitleAspect), contentScale = ContentScale.FillWidth
         )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "HOP TO THE BEAT",
-            style = Type.LabelBig.copy(color = Color.White, letterSpacing = 0.32.em, shadow = shade),
-            modifier = Modifier.padding(start = 4.dp)
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(34.dp).height(1.5.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, Color.White))))
+            Spacer(Modifier.width(12.dp))
+            Text("HOP TO THE BEAT", style = Type.LabelBig.copy(color = Color.White, fontSize = 17.sp, letterSpacing = 0.34.em, shadow = shade), modifier = Modifier.padding(start = 6.dp))
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.width(34.dp).height(1.5.dp).background(Brush.horizontalGradient(listOf(Color.White, Color.Transparent))))
+        }
+    }
+}
+
+/**
+ * The home's stage: glowing tiles running from the horizon towards the
+ * player, coming on one a beat, and the orb hopping from each to the next.
+ */
+@Composable
+private fun HopPathHero(modifier: Modifier = Modifier) {
+    // Nine beats round, the path's nine bends with them, so the loop has no seam.
+    val time by rememberInfiniteTransition(label = "hop").animateFloat(
+        0f, 9f, infiniteRepeatable(tween(560 * 9, easing = LinearEasing)), label = "beats"
+    )
+    val tile = Path()
+    Canvas(modifier) {
+        val n = time.toInt().coerceIn(0, 8)
+        val beat = time - n
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        // Depth 0 is the near edge (the card's top); each tile one step further, the path weaving.
+        val lanes = floatArrayOf(0f, -0.55f, 0.35f, -0.2f, 0.6f, -0.45f, 0.15f, 0.5f, -0.3f)
+        fun k(z: Float) = 1f / (1f + z * 0.62f)
+        val unit = w * 0.36f
+        for (i in 8 downTo 0) {
+            val z = i + 0.55f - beat
+            if (z < -0.2f) continue
+            val kk = k(z)
+            val x = cx + lanes[(i + n) % 9] * unit * kk
+            val yy = h * (0.04f + 0.96f * (kk - k(9f)) / (1f - k(9f)))
+            val hw = unit * 0.36f * kk
+            val hd = unit * 0.13f * kk
+            val a = ((9f - z) / 3f).coerceIn(0f, 1f)
+            // The side, then the glossy top, then its neon rim.
+            tile.reset()
+            tile.moveTo(x - hw, yy); tile.lineTo(x + hw, yy); tile.lineTo(x + hw * 0.98f, yy + hd * 0.55f); tile.lineTo(x - hw * 0.98f, yy + hd * 0.55f); tile.close()
+            drawPath(tile, Color(0xFF3A1488).copy(alpha = a))
+            tile.reset()
+            tile.moveTo(x - hw * 0.9f, yy - hd); tile.lineTo(x + hw * 0.9f, yy - hd); tile.lineTo(x + hw, yy); tile.lineTo(x - hw, yy); tile.close()
+            drawPath(tile, Brush.verticalGradient(listOf(Color(0xFFB17CFF), Color(0xFF6D28D9)), yy - hd, yy), alpha = a)
+            drawPath(tile, Brush.horizontalGradient(listOf(Ink.Pink, Color(0xFFFFB8F0), Ink.Cyan), x - hw, x + hw), alpha = a, style = Stroke(2.2f * kk + 0.8f))
+            drawCircle(Ink.Pink.copy(alpha = 0.18f * a), radius = hw * 1.15f, center = Offset(x, yy - hd * 0.5f), blendMode = BlendMode.Plus)
+        }
+        // The orb: on tile 0 at the beat, up between, down on the next.
+        val t = beat
+        val z0 = 0.55f - t
+        val x0 = cx + lanes[n % 9] * unit * k(z0.coerceAtLeast(0f))
+        val z1 = 1.55f - t
+        val x1 = cx + lanes[(n + 1) % 9] * unit * k(z1)
+        val oz = z0 + (z1 - z0) * t
+        val ok = k(oz.coerceAtLeast(0f))
+        val ox = x0 + (x1 - x0) * (t * t * (3f - 2f * t))
+        val baseY = h * (0.04f + 0.96f * (ok - k(9f)) / (1f - k(9f)))
+        val lift = 4f * t * (1f - t) * unit * 0.55f * ok
+        val r = unit * 0.2f * ok
+        val oy = baseY - unit * 0.13f * ok * 0.5f - r - lift
+        drawOval(Color.Black.copy(alpha = 0.35f * (1f - lift / (unit * 0.6f))), topLeft = Offset(ox - r, baseY - unit * 0.06f * ok - r * 0.22f), size = androidx.compose.ui.geometry.Size(r * 2f, r * 0.44f))
+        drawCircle(Ink.Cyan.copy(alpha = 0.25f), radius = r * 1.5f, center = Offset(ox, oy), blendMode = BlendMode.Plus)
+        drawCircle(Brush.radialGradient(listOf(Color(0xFF4F7BFF), Color(0xFF14185A), Color(0xFF070720)), center = Offset(ox - r * 0.35f, oy - r * 0.4f), radius = r * 1.4f), radius = r, center = Offset(ox, oy))
+        drawCircle(Brush.sweepGradient(listOf(Ink.Cyan, Ink.Violet, Ink.Pink, Ink.Cyan), Offset(ox, oy)), radius = r, center = Offset(ox, oy), style = Stroke(r * 0.12f))
+        drawCircle(Color.White.copy(alpha = 0.85f), radius = r * 0.22f, center = Offset(ox - r * 0.38f, oy - r * 0.42f))
     }
 }
 
@@ -147,12 +222,13 @@ fun PlayerBar(progress: Progress, onSettings: (() -> Unit)?) {
     val p = progress.profile
     val (into, need) = Leveling.within(p.xp)
     Row(Modifier.fillMaxWidth().height(PlayerBarHeight).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        LevelRing(p.level, into.toFloat() / need, 46.dp)
+        LevelRing(p.level, into.toFloat() / need, 52.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Label("Player level", color = Ink.Dim)
+            Text("$into / $need XP", style = Type.Number.copy(fontSize = 17.sp))
             Spacer(Modifier.height(3.dp))
-            Text("$into / $need XP", style = Type.Small.copy(color = Ink.Text, fontWeight = FontWeight(700)))
+            Meter(into.toFloat() / need, Modifier.width(96.dp), height = 5.dp)
         }
         StatChip(Icons.Rounded.LocalFireDepartment, "${progress.streakNow()}", Ink.Amber)
         Spacer(Modifier.width(8.dp))
@@ -174,12 +250,12 @@ private fun FeaturedCard(
     onPlay: () -> Unit
 ) {
     val rec = progress.record(level.number, diff)
-    Panel(Modifier.fillMaxWidth(), padding = 18.dp) {
+    Panel(Modifier.fillMaxWidth(), padding = 18.dp, corner = 26.dp) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("Level ${level.code}", color = Ink.ElectricBright, style = Type.LabelBig)
+                Text("LEVEL ${level.code}", style = Type.LabelBig.copy(color = Ink.Cyan, fontSize = 18.sp))
                 Spacer(Modifier.width(8.dp))
-                Box(Modifier.size(4.dp).clip(CircleShape).background(Ink.Faint))
+                Box(Modifier.size(5.dp).clip(CircleShape).background(Ink.Dim))
                 Spacer(Modifier.width(8.dp))
                 Label(
                     when {
@@ -187,34 +263,30 @@ private fun FeaturedCard(
                         level.number == 1 -> "Start here"
                         else -> "Up next"
                     },
-                    color = Ink.Dim
+                    color = Ink.Dim, style = Type.LabelBig
                 )
                 Spacer(Modifier.weight(1f))
                 ReadyTag()
             }
-            Spacer(Modifier.height(8.dp))
-            Text(level.title.uppercase(), style = Type.Hero.copy(letterSpacing = 0.02.em))
-            Spacer(Modifier.height(4.dp))
-            if (m != null) Text(
-                "${m.songTitle}  ·  ${m.artist}  ·  ${durationText(m.durationMs.toLong())}  ·  ${m.bpm.toInt()} BPM",
-                style = Type.Small.copy(color = Ink.Dim), maxLines = 1
-            )
+            Spacer(Modifier.height(6.dp))
+            Text(level.title.uppercase(), style = Type.Hero.copy(fontSize = 42.sp))
+            if (m != null) Text(m.songTitle, style = Type.Body.copy(color = Ink.Dim, fontSize = 16.sp, fontWeight = FontWeight(500)), maxLines = 1)
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Stars(rec?.stars ?: 0, 20.dp, gap = 4.dp)
+                Stars(rec?.stars ?: 0, 30.dp, gap = 8.dp)
                 Spacer(Modifier.weight(1f))
                 if (rec != null) {
-                    Label("Best", color = Ink.Faint)
-                    Spacer(Modifier.width(8.dp))
-                    Text(scoreText(rec.score), style = Type.Number.copy(fontSize = 18.sp))
+                    Text("BEST", style = Type.LabelBig.copy(color = Color(0xFFD08CFF)))
+                    Spacer(Modifier.width(10.dp))
+                    Text(scoreText(rec.score), style = Type.NumberBig.copy(fontSize = 26.sp))
                 } else {
-                    Label("Not cleared on ${diff.label}", color = Ink.Faint)
+                    Label("Not cleared on ${diff.label}", color = Ink.Faint, style = Type.LabelBig.copy(fontSize = 13.sp))
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(16.dp))
             DifficultyPicker(diff, onDiff, Modifier.fillMaxWidth(), stars = { progress.record(level.number, it)?.stars ?: 0 })
-            Spacer(Modifier.height(14.dp))
-            GlowButton("Play", Modifier.fillMaxWidth(), icon = Icons.Rounded.PlayArrow, height = 62.dp, sound = Sound.PLAY, onClick = onPlay)
+            Spacer(Modifier.height(18.dp))
+            GlowButton("Play", Modifier.fillMaxWidth(), icon = Icons.Rounded.PlayArrow, height = 66.dp, sound = Sound.PLAY, onClick = onPlay)
         }
     }
 }
@@ -223,12 +295,13 @@ private fun FeaturedCard(
 @Composable
 fun ReadyTag(text: String = "Ready", color: Color = Ink.Good) {
     Row(
-        Modifier.clip(RoundedCornerShape(10.dp)).background(color.copy(alpha = 0.12f)).border(1.dp, color.copy(alpha = 0.4f), RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+        Modifier.neonGlow(color, 14.dp, 0.8f, 6.dp).clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.14f))
+            .border(1.5.dp, color.copy(alpha = 0.9f), RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(color))
-        Spacer(Modifier.width(5.dp))
-        Text(text.uppercase(), style = Type.Label.copy(color = color, fontSize = 10.sp))
+        Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(6.dp))
+        Text(text.uppercase(), style = Type.Label.copy(color = color, fontSize = 13.sp))
     }
 }
 
@@ -238,9 +311,13 @@ private fun DailyStrip(progress: Progress, onOpen: () -> Unit) {
     val left = progress.msToNextDay()
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Label("Daily challenges", color = Ink.Text, style = Type.LabelBig)
+            Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = Ink.Gold, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("DAILY CHALLENGES", style = Type.Heading)
             Spacer(Modifier.weight(1f))
-            Label("Resets in ${left / 3_600_000}h ${(left / 60_000) % 60}m", color = Ink.Faint)
+            Icon(Icons.Rounded.Schedule, contentDescription = null, tint = Ink.Cyan, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(5.dp))
+            Label("Resets in ${left / 3_600_000}h ${(left / 60_000) % 60}m", color = Ink.Cyan)
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -252,47 +329,64 @@ private fun DailyStrip(progress: Progress, onOpen: () -> Unit) {
 @Composable
 fun ChallengeTile(c: Challenge, value: Int, modifier: Modifier = Modifier) {
     val done = value >= c.target
-    Panel(modifier.height(136.dp), accent = if (done) Ink.Gold else Ink.Violet, corner = 16.dp, padding = 12.dp) {
+    Panel(modifier.height(140.dp), accent = if (done) Ink.Gold else Ink.Violet, corner = 18.dp, padding = 12.dp, glow = false) {
         Column(Modifier.fillMaxSize()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("+${c.xp} XP", style = Type.Label.copy(color = Ink.Gold))
+                Text("+${c.xp} XP", style = Type.Number.copy(fontSize = 16.sp, color = Ink.Gold))
                 Spacer(Modifier.weight(1f))
-                if (done) Icon(Icons.Rounded.CheckCircle, contentDescription = "Done", tint = Ink.Gold, modifier = Modifier.size(16.dp))
+                if (done) Icon(Icons.Rounded.CheckCircle, contentDescription = "Done", tint = Ink.Gold, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.height(6.dp))
             Text(c.title, style = Type.Strong.copy(fontSize = 14.sp, fontWeight = FontWeight(800)), maxLines = 1)
             Spacer(Modifier.height(2.dp))
             Text(c.text, style = Type.Small.copy(fontSize = 11.sp, color = Ink.Dim, lineHeight = 14.sp), maxLines = 3, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.weight(1f))
-            Meter(value.toFloat() / c.target, Modifier.fillMaxWidth(), colors = if (done) listOf(Ink.GoldDeep, Ink.Gold) else listOf(Ink.Electric, Ink.Violet), height = 5.dp)
+            Meter(value.toFloat() / c.target, Modifier.fillMaxWidth(), colors = if (done) listOf(Ink.GoldDeep, Ink.Gold) else Ink.Glossy, height = 6.dp)
         }
     }
+}
+
+/** An icon painted in a gradient: the nav bar's. */
+@Composable
+private fun GradientIcon(icon: ImageVector, colors: List<Color>, size: androidx.compose.ui.unit.Dp, description: String) {
+    Icon(
+        icon, contentDescription = description, tint = Color.White,
+        modifier = Modifier.size(size)
+            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+            .drawWithCache {
+                val b = Brush.verticalGradient(colors)
+                onDrawWithContent { drawContent(); drawRect(b, blendMode = BlendMode.SrcAtop) }
+            }
+    )
 }
 
 @Composable
 fun NavBar(selected: Tab, onTab: (Tab) -> Unit) {
     Box(
         Modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color(0xF0060B1E), Color(0xFF03050C))))
+            .background(Brush.verticalGradient(listOf(Color(0xF7120D3E), Color(0xFF06051A))))
             .navigationBarsPadding()
     ) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, Ink.LineStrong, Color.Transparent))))
-        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.fillMaxWidth().height(1.5.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, Ink.Violet, Ink.Magenta, Ink.Violet, Color.Transparent))))
+        Row(Modifier.fillMaxWidth().height(70.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             for (t in Tab.entries) {
                 val on = t == selected
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { if (t != selected) Sfx.play(Sound.TAP); onTab(t) }.padding(vertical = 6.dp),
+                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { if (t != selected) Sfx.play(Sound.TAP); onTab(t) }.padding(top = 8.dp, bottom = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    GradientIcon(
+                        t.icon,
+                        if (on) listOf(Color(0xFFFFB8F0), Ink.Magenta, Ink.Violet) else listOf(Color(0xFF8FB4FF), Color(0xFF6D5CF6)),
+                        30.dp, t.label
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(t.label.uppercase(), style = Type.Label.copy(fontSize = 13.sp, color = if (on) Color.White else Color(0xFFA9B4FF)), textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(4.dp))
                     Box(
-                        Modifier.size(width = 48.dp, height = 28.dp).clip(RoundedCornerShape(14.dp))
-                            .background(if (on) Brush.horizontalGradient(listOf(Ink.Electric.copy(alpha = 0.35f), Ink.Violet.copy(alpha = 0.35f))) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(t.icon, contentDescription = t.label, tint = if (on) Color.White else Ink.Faint, modifier = Modifier.size(22.dp))
-                    }
-                    Spacer(Modifier.height(3.dp))
-                    Text(t.label.uppercase(), style = Type.Label.copy(fontSize = 10.sp, color = if (on) Color.White else Ink.Faint), textAlign = TextAlign.Center)
+                        Modifier.width(44.dp).height(3.dp).clip(RoundedCornerShape(2.dp))
+                            .background(if (on) Brush.horizontalGradient(listOf(Ink.Violet, Ink.Magenta, Ink.Violet)) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
+                    )
                 }
             }
         }

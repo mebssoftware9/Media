@@ -155,7 +155,7 @@ private fun LevelCard(l: CampaignLevel, open: Boolean, progress: Progress, onCli
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.MusicNote, null, tint = Ink.Dim, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("${m.songTitle} · ${m.artist}", style = Type.Small.copy(color = Ink.Dim), modifier = Modifier.weight(1f), maxLines = 1)
+                        Text(m.songTitle, style = Type.Small.copy(color = Ink.Dim), modifier = Modifier.weight(1f), maxLines = 1)
                         Text(durationText(m.durationMs.toLong()), style = Type.Small.copy(color = Ink.Dim, fontWeight = FontWeight(700)))
                     }
                     Spacer(Modifier.height(10.dp))
@@ -175,7 +175,7 @@ private fun LevelCard(l: CampaignLevel, open: Boolean, progress: Progress, onCli
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.MusicNote, null, tint = Ink.Dim, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("${row.songTitle} · ${row.artist}", style = Type.Small.copy(color = Ink.Dim), modifier = Modifier.weight(1f), maxLines = 1)
+                        Text(row.songTitle, style = Type.Small.copy(color = Ink.Dim), modifier = Modifier.weight(1f), maxLines = 1)
                     }
                     Spacer(Modifier.height(10.dp))
                     when {
@@ -283,7 +283,7 @@ fun LevelScreen(level: CampaignLevel, onPlay: (Difficulty) -> Unit, onBack: () -
             if (m != null) Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(m.songTitle, style = Type.Section)
-                    Text("${m.artist}  ·  ${durationText(m.durationMs.toLong())}  ·  ${m.bpm.toInt()} BPM", style = Type.Small.copy(color = Ink.Dim))
+                    Text("${durationText(m.durationMs.toLong())}  ·  ${m.bpm.toInt()} BPM", style = Type.Small.copy(color = Ink.Dim))
                 }
                 // The menus play this level's song while its screen is up.
                 if (progress.settings.musicVolume > 0.001f) NowPlaying(Ink.ElectricBright)

@@ -110,17 +110,19 @@ private fun Stat(label: String, value: String, c: Color, modifier: Modifier) {
 @Composable
 fun PageTabs(pages: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(14.dp)).background(Color(0x99050A1C)).border(1.dp, Ink.Line, RoundedCornerShape(14.dp)).padding(4.dp),
+        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xCC0B0830))
+            .border(1.5.dp, Brush.horizontalGradient(Ink.Edge.map { it.copy(alpha = 0.55f) }), RoundedCornerShape(16.dp)).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         for ((i, p) in pages.withIndex()) {
             val on = i == selected
             Box(
-                Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(10.dp))
-                    .background(if (on) Brush.horizontalGradient(listOf(Ink.Electric.copy(alpha = 0.5f), Ink.Violet.copy(alpha = 0.5f))) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
+                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (on) Brush.horizontalGradient(Ink.Glossy) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
+                    .then(if (on) Modifier.border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(12.dp)) else Modifier)
                     .clickable { if (i != selected) Sfx.play(Sound.TAP); onSelect(i) },
                 contentAlignment = Alignment.Center
-            ) { Text(p.uppercase(), style = Type.Label.copy(color = if (on) Color.White else Ink.Dim)) }
+            ) { Text(p.uppercase(), style = Type.Label.copy(fontSize = 13.sp, color = if (on) Color.White else Color(0xFFA9B4FF)), maxLines = 1) }
         }
     }
 }
@@ -130,9 +132,11 @@ private fun Challenges(progress: Progress) {
     val left = progress.msToNextDay()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Label("Today", color = Ink.Text, style = Type.LabelBig)
+            Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = Ink.Gold, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("TODAY", style = Type.Heading)
             Spacer(Modifier.weight(1f))
-            Label("New challenges in ${left / 3_600_000}h ${(left / 60_000) % 60}m", color = Ink.Faint)
+            Label("New in ${left / 3_600_000}h ${(left / 60_000) % 60}m", color = Ink.Cyan)
         }
         for ((c, v) in progress.challenges()) {
             val done = v >= c.target

@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -79,13 +80,31 @@ import kotlin.math.sin
 //  difficulty picker, the player's level ring, a level's art
 // ============================================================================
 
-/** The big action: Play, Replay, Continue. Electric blue into violet, lit from below. */
+/**
+ * A neon glow round a rounded box: strokes widening and fading outwards,
+ * drawn behind it. Cheap, and the same on every Android version.
+ */
+fun Modifier.neonGlow(color: Color, corner: Dp, strength: Float = 1f, spread: Dp = 10.dp): Modifier = drawBehind {
+    val r = corner.toPx()
+    val sp = spread.toPx()
+    val steps = 6
+    for (i in 1..steps) {
+        val e = sp * i / steps
+        drawRoundRect(
+            color.copy(alpha = (0.16f * strength * (1f - (i - 1f) / steps)).coerceIn(0f, 1f)),
+            topLeft = Offset(-e, -e), size = Size(size.width + 2 * e, size.height + 2 * e),
+            cornerRadius = CornerRadius(r + e), style = Stroke(sp / steps * 1.3f)
+        )
+    }
+}
+
+/** The big action: Play, Replay, Continue. Glossy blue into violet into magenta, glowing. */
 @Composable
 fun GlowButton(
     text: String,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
-    colors: List<Color> = listOf(Ink.Electric, Ink.Violet),
+    colors: List<Color> = Ink.Glossy,
     enabled: Boolean = true,
     height: Dp = 58.dp,
     sound: Sound = Sound.TAP,
@@ -98,31 +117,28 @@ fun GlowButton(
         modifier
             .height(height)
             .scale(if (pressed) 0.97f else 1f)
-            .drawBehind {
-                if (enabled) {
-                    // A soft oval under the button: a circle's glow squashed,
-                    // so it fades to nothing at every edge.
-                    val c = Offset(size.width / 2f, size.height * 0.8f)
-                    val rx = size.width * 0.56f
-                    val ry = size.height * 0.95f
-                    scale(1f, ry / rx, c) {
-                        drawCircle(Brush.radialGradient(listOf(colors.first().copy(alpha = 0.42f), colors.first().copy(alpha = 0.12f), Color.Transparent), center = c, radius = rx), radius = rx, center = c)
-                    }
-                }
-            }
+            .then(if (enabled) Modifier.neonGlow(colors.last(), height / 2, 1.5f, 14.dp) else Modifier)
             .clip(shape)
-            .background(if (enabled) Brush.horizontalGradient(colors) else Brush.horizontalGradient(listOf(Ink.Fill, Ink.Fill)))
-            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.White.copy(alpha = 0.05f))), shape)
+            .background(if (enabled) Brush.horizontalGradient(colors) else Brush.horizontalGradient(listOf(Color(0xFF1C1A4A), Color(0xFF1C1A4A))))
+            // The gloss: a lit upper half, a shaded lower edge.
+            .drawBehind {
+                drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.42f), 0.46f to Color.White.copy(alpha = 0.10f), 0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.18f)))
+            }
+            .border(1.5.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.75f), Color.White.copy(alpha = 0.12f))), shape)
             .clickable(interactionSource = src, indication = null, enabled = enabled) { Sfx.play(sound); onClick() }
             .padding(horizontal = 26.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = if (enabled) Color.White else Ink.Faint, modifier = Modifier.size(24.dp))
-                Spacer(Modifier.width(8.dp))
+                Icon(icon, contentDescription = null, tint = if (enabled) Color.White else Ink.Faint, modifier = Modifier.size(height * 0.52f))
+                Spacer(Modifier.width(10.dp))
             }
-            Text(text.uppercase(), style = Type.Button.copy(color = if (enabled) Color.White else Ink.Faint), maxLines = 1)
+            Text(
+                text.uppercase(),
+                style = Type.Button.copy(fontSize = (height.value * 0.36f).coerceIn(16f, 28f).sp, color = if (enabled) Color.White else Ink.Faint),
+                maxLines = 1
+            )
         }
     }
 }
@@ -142,8 +158,8 @@ fun GhostButton(
         modifier
             .height(height)
             .clip(shape)
-            .background(Ink.Fill)
-            .border(1.dp, Ink.LineStrong, shape)
+            .background(Brush.verticalGradient(listOf(Color(0xCC1E1858), Color(0xCC0E0C33))))
+            .border(1.5.dp, Brush.horizontalGradient(listOf(Ink.Cyan.copy(alpha = 0.7f), Ink.Violet.copy(alpha = 0.8f))), shape)
             .clickable(enabled = enabled) { Sfx.play(Sound.TAP); onClick() }
             .padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center
@@ -153,7 +169,7 @@ fun GhostButton(
                 Icon(icon, contentDescription = null, tint = if (enabled) Ink.Text else Ink.Faint, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
             }
-            Text(text.uppercase(), style = Type.Button.copy(fontSize = Type.Button.fontSize * 0.88f, color = if (enabled) Ink.Text else Ink.Faint), maxLines = 1)
+            Text(text.uppercase(), style = Type.Button.copy(fontSize = 17.sp, color = if (enabled) Ink.Text else Ink.Faint), maxLines = 1)
         }
     }
 }
@@ -165,8 +181,8 @@ fun RoundIcon(icon: ImageVector, description: String, modifier: Modifier = Modif
         modifier
             .size(size)
             .clip(CircleShape)
-            .background(Ink.Panel)
-            .border(1.dp, Ink.Line, CircleShape)
+            .background(Brush.verticalGradient(listOf(Color(0xE61C1652), Color(0xF00A0928))))
+            .border(1.5.dp, Brush.verticalGradient(listOf(Ink.Violet, Ink.Electric.copy(alpha = 0.6f))), CircleShape)
             .clickable { Sfx.play(Sound.TAP); onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -174,21 +190,30 @@ fun RoundIcon(icon: ImageVector, description: String, modifier: Modifier = Modif
     }
 }
 
-/** Glass over the world: a panel with a lit top edge. */
+/**
+ * Glass over the world, rimmed in neon: cyan into violet into magenta (or
+ * [accent] into violet), glowing softly round its edge.
+ */
 @Composable
 fun Panel(
     modifier: Modifier = Modifier,
     accent: Color = Ink.Electric,
-    corner: Dp = 20.dp,
+    corner: Dp = 22.dp,
     padding: Dp = 16.dp,
+    glow: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(corner)
+    val edge = if (accent == Ink.Electric) Ink.Edge else listOf(accent, Ink.Violet, accent)
     Box(
         modifier
+            .then(if (glow) Modifier.neonGlow(edge[1], corner, 0.9f, 9.dp) else Modifier)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xE60E1838), Color(0xF0070D24))))
-            .border(1.dp, Brush.verticalGradient(listOf(accent.copy(alpha = 0.55f), Ink.Line, Ink.Line.copy(alpha = 0.08f))), shape)
+            .background(Brush.verticalGradient(listOf(Color(0xF01D1557), Color(0xF20E0B35), Color(0xF7080724))))
+            .drawBehind {
+                drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.07f), 0.35f to Color.Transparent))
+            }
+            .border(1.5.dp, Brush.linearGradient(edge), shape)
             .padding(padding),
         content = content
     )
@@ -200,69 +225,81 @@ fun Label(text: String, modifier: Modifier = Modifier, color: Color = Ink.Dim, s
     Text(text.uppercase(), style = style.copy(color = color), modifier = modifier, maxLines = 1)
 }
 
-/** A five-pointed star, filled or outlined. */
-fun DrawScope.star(center: Offset, r: Float, color: Color, filled: Boolean, strokeWidth: Float = r * 0.14f) {
+private fun starPath(center: Offset, r: Float): Path {
     val p = Path()
     for (i in 0 until 10) {
         val a = -PI / 2 + i * PI / 5
-        val rr = if (i % 2 == 0) r else r * 0.45f
+        val rr = if (i % 2 == 0) r else r * 0.47f
         val x = center.x + (cos(a) * rr).toFloat()
         val y = center.y + (sin(a) * rr).toFloat()
         if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
     }
     p.close()
+    return p
+}
+
+/** A five-pointed star, filled or outlined. */
+fun DrawScope.star(center: Offset, r: Float, color: Color, filled: Boolean, strokeWidth: Float = r * 0.14f) {
+    val p = starPath(center, r)
     if (filled) drawPath(p, color) else drawPath(p, color, style = Stroke(strokeWidth))
 }
 
-/** [earned] of [of] stars, gold; the rest outlined. [lit] 0..1 per star animates their arrival. */
+/** A star earned: gold, lit from above, glowing; [k] 0..1 as it arrives. */
+fun DrawScope.goldStar(center: Offset, r: Float, k: Float = 1f) {
+    star(center, r * 1.45f * k, Ink.Gold.copy(alpha = 0.16f * k), true)
+    star(center, r * 1.2f * k, Ink.Gold.copy(alpha = 0.22f * k), true)
+    val rr = r * (0.7f + 0.3f * k)
+    drawPath(starPath(center, rr), Brush.verticalGradient(listOf(Color(0xFFFFF3B0), Color(0xFFFFD23F), Color(0xFFFFA41B)), center.y - rr, center.y + rr))
+    drawPath(starPath(center, rr), Color(0xFFB86A00).copy(alpha = 0.7f * k), style = Stroke(rr * 0.07f))
+}
+
+/** A star still to earn: deep navy, rimmed. */
+fun DrawScope.emptyStar(center: Offset, r: Float) {
+    val p = starPath(center, r * 0.95f)
+    drawPath(p, Brush.verticalGradient(listOf(Color(0xFF353B92), Color(0xFF20245E)), center.y - r, center.y + r))
+    drawPath(p, Color(0xFF5A60C8).copy(alpha = 0.8f), style = Stroke(r * 0.08f))
+}
+
+/** [earned] of [of] stars, gold; the rest deep navy. [lit] 0..1 per star animates their arrival. */
 @Composable
 fun Stars(earned: Int, size: Dp, modifier: Modifier = Modifier, of: Int = 3, gap: Dp = 4.dp, lit: FloatArray? = null) {
-    val d = LocalDensity.current
     Canvas(modifier.size(width = size * of + gap * (of - 1), height = size)) {
         val r = size.toPx() / 2f
         for (i in 0 until of) {
             val c = Offset(r + i * (size + gap).toPx(), r)
             val on = i < earned
             val k = lit?.getOrNull(i) ?: 1f
-            if (on && k > 0f) {
-                star(c, r * 1.25f * k, Ink.Gold.copy(alpha = 0.18f * k), true)
-                star(c, r * (0.7f + 0.3f * k), lerp(Ink.GoldDeep, Ink.Gold, k), true)
-            } else {
-                star(c, r * 0.92f, Ink.Faint.copy(alpha = 0.7f), false, with(d) { 1.5.dp.toPx() })
-            }
+            if (on && k > 0f) goldStar(c, r, k) else emptyStar(c, r)
         }
     }
 }
 
-/** Easy, Normal, Hard: each in its colour, with the stars earned on it. */
+/** Easy, Normal, Hard: three buttons, the chosen one lit in neon cyan, with the stars earned on each. */
 @Composable
 fun DifficultyPicker(selected: Difficulty, onSelect: (Difficulty) -> Unit, modifier: Modifier = Modifier, stars: (Difficulty) -> Int = { 0 }) {
-    Row(
-        modifier
-            .height(56.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0x99050A1C))
-            .border(1.dp, Ink.Line, RoundedCornerShape(16.dp))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
+    Row(modifier.height(64.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         for (d in Difficulty.entries) {
             val on = d == selected
-            val c = Ink.difficulty(d)
+            val shape = RoundedCornerShape(16.dp)
             Column(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (on) Brush.verticalGradient(listOf(c.copy(alpha = 0.42f), c.copy(alpha = 0.16f))) else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent)))
-                    .then(if (on) Modifier.border(1.dp, c.copy(alpha = 0.9f), RoundedCornerShape(12.dp)) else Modifier)
+                    .then(if (on) Modifier.neonGlow(Ink.Cyan, 16.dp, 1.3f, 10.dp) else Modifier)
+                    .clip(shape)
+                    .background(
+                        if (on) Brush.verticalGradient(listOf(Color(0xFF2F6BFF), Color(0xFF1A3FB0), Color(0xFF122A7A)))
+                        else Brush.verticalGradient(listOf(Color(0xE61B1650), Color(0xF00C0A2E)))
+                    )
+                    .drawBehind { if (on) drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.22f), 0.5f to Color.Transparent)) }
+                    .border(if (on) 2.dp else 1.5.dp, if (on) Brush.verticalGradient(listOf(Color(0xFF9EF2FF), Ink.Cyan)) else Brush.verticalGradient(listOf(Color(0xFF4A4AB0), Color(0xFF2C2C7A))), shape)
                     .clickable { if (d != selected) Sfx.play(Sound.TAP); onSelect(d) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                Text(d.label.uppercase(), style = Type.Label.copy(fontSize = Type.Label.fontSize * 1.1f, color = if (on) Color.White else Ink.Dim))
-                Spacer(Modifier.height(3.dp))
-                Stars(stars(d), 9.dp, gap = 2.dp)
+                Text(d.label.uppercase(), style = Type.LabelBig.copy(fontSize = 16.sp, color = if (on) Color.White else Ink.Dim))
+                Spacer(Modifier.height(4.dp))
+                Stars(stars(d), 13.dp, gap = 2.dp)
             }
         }
     }
@@ -270,26 +307,28 @@ fun DifficultyPicker(selected: Difficulty, onSelect: (Difficulty) -> Unit, modif
 
 /** A thin bar, filled to [fraction]. */
 @Composable
-fun Meter(fraction: Float, modifier: Modifier = Modifier, colors: List<Color> = listOf(Ink.Electric, Ink.Violet), height: Dp = 6.dp) {
-    Box(modifier.height(height).clip(RoundedCornerShape(height)).background(Color(0x22FFFFFF))) {
+fun Meter(fraction: Float, modifier: Modifier = Modifier, colors: List<Color> = Ink.Glossy, height: Dp = 6.dp) {
+    Box(modifier.height(height).clip(RoundedCornerShape(height)).background(Color(0x332A2A80)).border(1.dp, Color(0x33A5A8FF), RoundedCornerShape(height))) {
         Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(height)).background(Brush.horizontalGradient(colors)))
     }
 }
 
-/** The player's level, in a ring that fills with experience. */
+/** The player's level, in a neon ring that fills with experience. */
 @Composable
 fun LevelRing(level: Int, fraction: Float, size: Dp = 48.dp) {
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val sw = 3.5.dp.toPx()
-            drawCircle(Color(0xFF0A1430), radius = this.size.minDimension / 2f)
-            drawArc(Color(0x33FFFFFF), 0f, 360f, false, topLeft = Offset(sw / 2, sw / 2), size = Size(this.size.width - sw, this.size.height - sw), style = Stroke(sw))
+            val sw = 4.dp.toPx()
+            val r = this.size.minDimension / 2f
+            drawCircle(Brush.radialGradient(listOf(Ink.Violet.copy(alpha = 0.45f), Color.Transparent), radius = r * 1.25f), radius = r * 1.25f)
+            drawCircle(Brush.verticalGradient(listOf(Color(0xFF241C66), Color(0xFF0B0A2C))), radius = r - sw / 2)
+            drawArc(Color(0x40A5A8FF), 0f, 360f, false, topLeft = Offset(sw / 2, sw / 2), size = Size(this.size.width - sw, this.size.height - sw), style = Stroke(sw))
             drawArc(
-                Brush.sweepGradient(listOf(Ink.Electric, Ink.Violet, Ink.Electric)), -90f, 360f * fraction.coerceIn(0f, 1f), false,
+                Brush.sweepGradient(listOf(Ink.Cyan, Ink.Violet, Ink.Magenta, Ink.Cyan)), -90f, 360f * fraction.coerceIn(0f, 1f), false,
                 topLeft = Offset(sw / 2, sw / 2), size = Size(this.size.width - sw, this.size.height - sw), style = Stroke(sw, cap = StrokeCap.Round)
             )
         }
-        Text("$level", style = Type.Section.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(900)), textAlign = TextAlign.Center)
+        Text("$level", style = Type.Title.copy(fontSize = (size.value * 0.42f).sp), textAlign = TextAlign.Center)
     }
 }
 
@@ -298,16 +337,16 @@ fun LevelRing(level: Int, fraction: Float, size: Dp = 48.dp) {
 fun StatChip(icon: ImageVector, text: String, tint: Color, modifier: Modifier = Modifier) {
     Row(
         modifier
-            .height(34.dp)
-            .clip(RoundedCornerShape(17.dp))
-            .background(Ink.Panel)
-            .border(1.dp, Ink.Line, RoundedCornerShape(17.dp))
+            .height(38.dp)
+            .clip(RoundedCornerShape(19.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xE61D1756), Color(0xF00B0A2C))))
+            .border(1.5.dp, Brush.horizontalGradient(listOf(Ink.Violet, Ink.Electric.copy(alpha = 0.7f))), RoundedCornerShape(19.dp))
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(6.dp))
-        Text(text, style = Type.Strong.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(800)))
+        Text(text, style = Type.Number.copy(fontSize = 18.sp))
     }
 }
 
