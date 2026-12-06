@@ -50,6 +50,8 @@ class ScreenShots {
         // for the whole run, and a test that finishes a level must not open
         // Level 02 on the screens drawn after it.
         Progress::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
+        // The menus' world pictures, as the app makes them at start.
+        WorldArt.warm(context)
     }
 
     private fun shot(name: String, advanceMs: Long = 600, content: @Composable () -> Unit) {

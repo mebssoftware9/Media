@@ -234,10 +234,12 @@ fun LevelScreen(level: CampaignLevel, onPlay: (Difficulty) -> Unit, onBack: () -
                 DifficultyPicker(diff, { diff = it; progress.update(progress.settings.copy(difficulty = it)) }, Modifier.fillMaxWidth(), stars = { progress.record(level.number, it)?.stars ?: 0 })
                 Spacer(Modifier.height(14.dp))
                 val chart = loaded?.charts?.get(diff)
+                // The path the chart makes: its tiles, slabs to ride, twin tiles side by side.
+                val pads = remember(chart, diff) { chart?.let { HopPath.of(it, diff).pads } }
                 Row {
-                    Fact("Notes", chart?.notes?.size?.toString() ?: "—", Modifier.weight(1f))
-                    Fact("Holds", chart?.notes?.count { it.hold }?.toString() ?: "—", Modifier.weight(1f))
-                    Fact("Doubles", chart?.let { c -> c.notes.groupBy { it.timeMs }.count { it.value.size > 1 }.toString() } ?: "—", Modifier.weight(1f))
+                    Fact("Tiles", pads?.size?.toString() ?: "—", Modifier.weight(1f))
+                    Fact("Slabs", pads?.count { it.slab }?.toString() ?: "—", Modifier.weight(1f))
+                    Fact("Twins", pads?.count { it.twin >= 0 }?.toString() ?: "—", Modifier.weight(1f))
                     Fact("Rating", chart?.level?.let { "$it / 10" } ?: "—", Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(14.dp))

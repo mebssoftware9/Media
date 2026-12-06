@@ -33,6 +33,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,22 +46,30 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -303,33 +312,85 @@ fun StatChip(icon: ImageVector, text: String, tint: Color, modifier: Modifier = 
 }
 
 /**
- * A level's world as a picture: its arena, drawn by the game. [animated]
- * keeps it moving to a steady beat (the featured level); otherwise it is one
- * still frame. [locked] darkens it under a lock.
+ * A level's world as a picture: its painted postcard (WorldArt), the
+ * horizon at [horizon] of the height. [animated] keeps it alive: stars glint,
+ * light drifts up, beams sweep to a steady beat (the featured level);
+ * otherwise it is one still frame. [locked] darkens it under a lock.
  */
 @Composable
-fun LevelArt(world: World, modifier: Modifier = Modifier, animated: Boolean = false, locked: Boolean = false, horizon: Float = 0.62f, seed: Long = 3L, core: Boolean = true) {
-    val density = LocalDensity.current.density
-    val arena = remember(world) { Arena(world, density * 0.62f, seed, rich = animated) }
-    arena.core = core
-    val attract = remember(world) { AttractSignal().also { s -> repeat(40) { s.step(1f / 30f); arena.step(1f / 30f, s.signal) } } }
+fun LevelArt(world: World, modifier: Modifier = Modifier, animated: Boolean = false, locked: Boolean = false, horizon: Float = 0.62f, seed: Long = 3L, @Suppress("UNUSED_PARAMETER") core: Boolean = true) {
+    val context = LocalContext.current
+    var card by remember(world) { mutableStateOf(WorldArt.cachedPostcard(world)) }
+    if (card == null) LaunchedEffect(world) { card = withContext(Dispatchers.IO) { WorldArt.postcard(context, world) } }
+    val look = remember(world) { HopLook.of(world) }
+    val glows = remember { Glows() }
+    val rnd = remember(seed) { java.util.Random(seed) }
+    val tw = remember(seed) { Array(24) { floatArrayOf(rnd.nextFloat(), rnd.nextFloat(), 0.6f + rnd.nextFloat() * 1.5f, rnd.nextFloat() * 6.28f) } }
+    val motes = remember(seed) { Array(18) { floatArrayOf(rnd.nextFloat(), rnd.nextFloat(), 0.4f + rnd.nextFloat() * 0.8f) } }
     var tick by remember { mutableLongStateOf(0L) }
+    var t by remember { mutableStateOf(1.3f) }
     if (animated) LaunchedEffect(world) {
         var last = 0L
         while (true) withFrameNanos { ns ->
             val dt = if (last == 0L) 0f else ((ns - last) / 1e9f).coerceIn(0f, 0.05f)
             last = ns
-            attract.step(dt); arena.step(dt, attract.signal)
+            t += dt
             tick = ns
         }
     }
     Box(modifier) {
-        // Clipped: the arena's crowd stands on the edge and its glows reach
-        // past it; a card's art must not spill onto the card under it.
         Canvas(Modifier.fillMaxSize().clipToBounds()) {
             if (tick < 0L) return@Canvas
-            if (locked) attract.signal.light = 0.25f
-            arena.draw(this, size.width, size.height, size.width / 2f, size.height * horizon, attract.signal)
+            val img = card
+            if (img == null) {
+                drawRect(Brush.verticalGradient(0f to Color(world.deep), horizon to look.haze, 1f to Color(world.deep)))
+            } else {
+                // Cover the box, the painting's horizon where it is asked for.
+                val ph = WorldArt.HORIZON * 0.5f
+                val s = maxOf(size.width / img.width, size.height * horizon / ph, size.height * (1f - horizon) / (img.height - ph))
+                val dw = img.width * s
+                val top = size.height * horizon - ph * s
+                drawImage(
+                    img, IntOffset.Zero, IntSize(img.width, img.height),
+                    IntOffset(((size.width - dw) / 2f).toInt(), top.toInt()), IntSize(dw.toInt(), (img.height * s).toInt()),
+                    filterQuality = FilterQuality.Medium
+                )
+            }
+            val hy = size.height * horizon
+            // Stars glinting above the horizon.
+            for (p in tw) {
+                val a = maxOf(0f, sin(t * p[2] + p[3])).let { it * it * it * it * it * it }
+                if (a < 0.05f) continue
+                val x = p[0] * size.width
+                val y = p[1] * hy * 0.9f
+                val r = 2.dp.toPx() + 4.dp.toPx() * a
+                glows.draw(this, x, y, r * 2.2f, Color.White.toArgbInt(), a * 0.7f)
+                drawLine(Color.White.copy(alpha = a * 0.8f), Offset(x - r, y), Offset(x + r, y), 1.dp.toPx(), StrokeCap.Round)
+                drawLine(Color.White.copy(alpha = a * 0.8f), Offset(x, y - r), Offset(x, y + r), 1.dp.toPx(), StrokeCap.Round)
+            }
+            if (animated) {
+                // Light rising off the clouds.
+                for ((i, m) in motes.withIndex()) {
+                    val y = ((m[1] - t * 0.03f * m[2]) % 1f + 1f) % 1f
+                    val yy = hy + (size.height - hy) * (1f - y) - size.height * 0.1f
+                    val x = m[0] * size.width + sin(t * 0.7f + i) * 8.dp.toPx()
+                    val a = (1f - abs(y - 0.5f) * 2f) * 0.8f
+                    glows.draw(this, x, yy, (3.dp.toPx() + 3.dp.toPx() * m[2]), (if (i % 2 == 0) look.glow else look.accent).toArgbInt(), a)
+                }
+                // Beams from behind the horizon, swaying to a steady beat.
+                val beat = ((t * 2.1f) % 1f).let { 1f - it }.let { it * it }
+                for (i in 0 until 4) {
+                    val u = i / 3f - 0.5f
+                    val ang = u * 1.2f + sin(t * 0.35f + i) * 0.15f
+                    val len = hy * 1.2f
+                    val bx = size.width / 2f + u * size.width * 0.4f
+                    val tx = bx + sin(ang) * len
+                    val ty = hy - cos(ang) * len
+                    val path = Path().apply { moveTo(bx - 4.dp.toPx(), hy); lineTo(tx - size.width * 0.03f, ty); lineTo(tx + size.width * 0.03f, ty); lineTo(bx + 4.dp.toPx(), hy); close() }
+                    val c = if (i % 2 == 0) look.glow else look.accent
+                    drawPath(path, Brush.linearGradient(listOf(c.copy(alpha = 0.10f + 0.18f * beat), c.copy(alpha = 0f)), Offset(bx, hy), Offset(tx, ty)), blendMode = BlendMode.Plus)
+                }
+            }
             if (locked) drawRect(Color(0xAA02040C))
         }
         if (locked) {

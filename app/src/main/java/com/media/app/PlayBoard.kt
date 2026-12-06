@@ -8,9 +8,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.AnnotatedString
@@ -66,7 +68,7 @@ private const val HW = 0.41f
 private const val HD = 0.36f
 private const val THICK = 0.14f
 /** The orb's radius, in tile widths. */
-private const val ORB_R = 0.25f
+private const val ORB_R = 0.27f
 
 /** A world's colours on the path. */
 class HopLook(
@@ -119,7 +121,7 @@ class Board(
     // ---- the camera ----
     /** How far behind the orb the camera is, and how far ahead the path is seen, in tile widths. */
     private val camD = 2.4f
-    private val zFar = 15f
+    private val zFar = 7.5f
     /** How fast the path comes on, tile widths per ms: a tile lookMs away is at the far end. */
     private val v = zFar / lookMs
 
@@ -444,9 +446,14 @@ class Board(
     private fun drawRecord(ds: DrawScope, dx: Float): Unit = with(ds) {
         val R = w * 0.40f
         val cx = vx + dx
-        val cy = hy + R * 0.18f
+        val cy = hy - R * 0.05f
         val L = 0.45f + 0.55f * signal.reveal
         glows.draw(this, cx, cy, R * 1.55f, R * 1.3f, look.glow.toArgbInt(), (0.28f + 0.25f * signal.low) * L)
+        // Behind the horizon: none of it shows below, where the sky's glow is.
+        clipRect(bottom = hy + dp(1f)) { drawRecordDisc(this, cx, cy, R, L) }
+    }
+
+    private fun drawRecordDisc(ds: DrawScope, cx: Float, cy: Float, R: Float, L: Float): Unit = with(ds) {
         drawCircle(Color(0xFF0A0620), R, Offset(cx, cy), alpha = 0.94f)
         for (k in 0 until 16) {
             val r = R * (0.36f + 0.62f * k / 15f)
@@ -615,7 +622,7 @@ class Board(
         val zf = (p.timeMs - now) * v - HD
         val zb = (p.endMs - now) * v + HD
         if (zb < -1.4f || zf > zFar + 1f) return
-        val fade = smoothstepF(zFar + 1f, zFar - 3f, zf) * alpha
+        val fade = smoothstepF(zFar + 0.6f, zFar - 1.4f, zf) * alpha
         val since = now - p.timeMs
         val missed = res == Judgement.MISS
         // A tile missed sinks away; the one landed on flashes.
@@ -693,11 +700,11 @@ class Board(
             proj(x - hw * 0.7f, zr, up); val rx0 = px; val ry0 = py
             proj(x + hw * 0.7f, zr, up); val rx1 = px
             path.reset(); path.moveTo(rx0, ry0); path.lineTo(rx1, ry0); path.lineTo(frx - (frx - flx) * 0.15f, fy); path.lineTo(flx + (frx - flx) * 0.15f, fy); path.close()
-            drawPath(path, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.75f), bright.copy(alpha = 0.3f)), startY = ry0, endY = fy), alpha = alpha)
+            drawPath(path, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), bright.copy(alpha = 0.12f)), startY = ry0, endY = fy), alpha = alpha)
         }
         if (flash > 0f) {
             path.reset(); path.moveTo(blx, yb); path.lineTo(brx, yb); path.lineTo(frx, fy); path.lineTo(flx, fy); path.close()
-            drawPath(path, if (gold) Ink.Gold else Color.White, alpha = flash * 0.7f * alpha)
+            drawPath(path, if (gold) Ink.Gold else Color.White, alpha = flash * 0.5f * alpha)
         }
         // Its neon edge, and the bright line along the front.
         path.reset(); path.moveTo(blx, yb); path.lineTo(brx, yb); path.lineTo(frx, fy); path.lineTo(flx, fy); path.close()
@@ -816,11 +823,13 @@ class Board(
 
     // ------------------------------------------------------------ words --
 
-    private val labelStyle = TextStyle(fontFamily = Inter, fontWeight = FontWeight(800), fontSize = 11.sp, letterSpacing = 0.25.em)
-    private val popStyle = TextStyle(fontFamily = Inter, fontWeight = FontWeight(900), fontStyle = FontStyle.Italic, fontSize = 24.sp, letterSpacing = 0.06.em)
-    private val bigStyle = TextStyle(fontFamily = Inter, fontWeight = FontWeight(900), fontSize = 34.sp, letterSpacing = 0.06.em)
-    private val countStyle = TextStyle(fontFamily = Inter, fontWeight = FontWeight(900), fontStyle = FontStyle.Italic, fontSize = 96.sp)
-    private val howStyle = TextStyle(fontFamily = Inter, fontWeight = FontWeight(600), fontSize = 14.sp)
+    // Words over a bright sky and clouds: each with a soft dark shadow to stand on.
+    private val shade = Shadow(Color(0xCC12062E), Offset(0f, dp(2f)), dp(10f))
+    private val labelStyle = TextStyle(fontFamily = Inter, fontWeight = FontWeight(800), fontSize = 12.sp, letterSpacing = 0.25.em, shadow = shade)
+    private val popStyle = TextStyle(fontFamily = Inter, fontWeight = FontWeight(900), fontStyle = FontStyle.Italic, fontSize = 24.sp, letterSpacing = 0.06.em, shadow = shade)
+    private val bigStyle = TextStyle(fontFamily = Inter, fontWeight = FontWeight(900), fontSize = 34.sp, letterSpacing = 0.06.em, shadow = shade)
+    private val countStyle = TextStyle(fontFamily = Inter, fontWeight = FontWeight(900), fontStyle = FontStyle.Italic, fontSize = 96.sp, shadow = shade)
+    private val howStyle = TextStyle(fontFamily = Inter, fontWeight = FontWeight(700), fontSize = 15.sp, shadow = shade)
 
     private fun DrawScope.label(s: String, style: TextStyle, x: Float, y: Float, color: Color, alpha: Float = 1f, glow: Boolean = false) {
         if (alpha <= 0.01f) return

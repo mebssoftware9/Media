@@ -54,6 +54,8 @@ class MainActivity : ComponentActivity() {
         }
         super.onCreate(savedInstanceState)
         Sfx.init(this)
+        // The worlds' postcards for the menus, made off the main thread.
+        Thread({ WorldArt.warm(applicationContext) }, "postcards").start()
         Sfx.apply(Progress.get(this).settings)
         launch = DebugLaunch.from(intent)
         setContent {

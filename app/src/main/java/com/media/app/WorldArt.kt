@@ -1,7 +1,11 @@
 package com.media.app
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -23,6 +27,43 @@ class WorldArt(val sky: ImageBitmap, val far: ImageBitmap, val sides: ImageBitma
         const val FAR_TOP = 380f
         const val SIDES_TOP = 180f
         const val CLOUDS_TOP = 860f
+
+        private val postcards = HashMap<World, ImageBitmap>()
+
+        /** The world's postcard, if it has been made: see [postcard]. */
+        fun cachedPostcard(world: World): ImageBitmap? = synchronized(postcards) { postcards[world] }
+
+        /**
+         * The whole world in one picture at half the reference size, for the
+         * menus: its layers stacked as the board stacks them. Made once
+         * (off the main thread: [warm]) and kept.
+         */
+        fun postcard(context: Context, world: World): ImageBitmap? {
+            cachedPostcard(world)?.let { return it }
+            return try {
+                val s = 0.5f
+                val out = Bitmap.createBitmap((REF_W * s).toInt(), (REF_H * s).toInt(), Bitmap.Config.ARGB_8888)
+                val c = Canvas(out)
+                c.drawColor(world.deep)
+                val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+                val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+                for ((name, top) in listOf("sky" to SKY_TOP, "far" to FAR_TOP, "clouds" to CLOUDS_TOP, "sides" to SIDES_TOP)) {
+                    val b = context.assets.open("worlds/${world.id}/$name.webp").use { BitmapFactory.decodeStream(it, null, opts) }
+                        ?: throw IOException("worlds/${world.id}/$name.webp did not decode")
+                    c.drawBitmap(b, null, RectF(0f, top * s, REF_W * s, top * s + b.height * (REF_W * s / b.width)), paint)
+                    b.recycle()
+                }
+                out.asImageBitmap().also { synchronized(postcards) { postcards[world] = it } }
+            } catch (e: Exception) {
+                Log.w("Hopsody", "no postcard for ${world.id}", e)
+                null
+            }
+        }
+
+        /** Makes every world's postcard: at start, off the main thread, so the menus have them. */
+        fun warm(context: Context) {
+            for (w in World.entries) postcard(context, w)
+        }
 
         /** The world's layers, or null if they cannot be read: the board then paints a plain sky. */
         fun load(context: Context, world: World): WorldArt? = try {
