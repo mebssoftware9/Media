@@ -160,6 +160,16 @@ class Hopper(val path: HopPath, val run: Run, diff: Difficulty) {
 
     fun steer(dx: Float) { x = (x + dx).coerceIn(-LIMIT, LIMIT) }
 
+    /**
+     * A move of the finger made at song time [atMs]: the tiles due before
+     * it land first, where the orb was, so a landing never counts a move
+     * made after it (the frames between can be long on a slow phone).
+     */
+    fun steer(dx: Float, atMs: Float) {
+        step(atMs)
+        steer(dx)
+    }
+
     fun place(x: Float) { this.x = x.coerceIn(-LIMIT, LIMIT) }
 
     /** Every frame, before Run.update: the landings that are due, the slab under the orb. */
@@ -270,7 +280,18 @@ class Hopper(val path: HopPath, val run: Run, diff: Difficulty) {
     }
 }
 
-/** Steers like a player who always comes down dead centre: debug autoplay, and the tests. */
+/**
+ * Steers like a player who always comes down dead centre: debug autoplay,
+ * and the tests. Each tile due by [now] lands at its own time, on its
+ * middle, however long the frame was.
+ */
 class AutoSteer(private val hopper: Hopper) {
-    fun play(now: Float) = hopper.place(hopper.ideal(now))
+    fun play(now: Float) {
+        while (hopper.next < hopper.pads.size && hopper.pads[hopper.next].timeMs <= now) {
+            val t = hopper.pads[hopper.next].timeMs
+            hopper.place(hopper.ideal(t))
+            hopper.step(t)
+        }
+        hopper.place(hopper.ideal(now))
+    }
 }

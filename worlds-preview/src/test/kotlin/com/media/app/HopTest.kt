@@ -26,8 +26,8 @@ class HopTest {
         }
     }
 
-    /** Plays [path] at 60 fps with [steer] choosing the orb's place each frame. */
-    private fun play(path: HopPath, d: Difficulty, steer: (Hopper, Float) -> Unit): Run {
+    /** Plays [path] at [fps] frames a second with [steer] choosing the orb's place each frame. */
+    private fun play(path: HopPath, d: Difficulty, fps: Float = 60f, steer: (Hopper, Float) -> Unit): Run {
         val run = Run(path.chart, d)
         val hop = Hopper(path, run, d)
         var t = (path.pads.first().timeMs - 2000f)
@@ -36,7 +36,7 @@ class HopTest {
             steer(hop, t)
             hop.step(t)
             run.update(t)
-            t += 1000f / 60f
+            t += 1000f / fps
         }
         run.finish()
         return run
@@ -65,6 +65,24 @@ class HopTest {
             val reach = max(1, (HopPath.columnsPerSecond(d) * gap / 1000f).toInt())
             assertTrue("$name: jump at ${b.timeMs} of ${abs(b.column - a.column)} in $gap ms", abs(b.column - a.column) <= reach)
         }
+    }
+
+    /**
+     * A slow phone (8 frames a second, as the emulator ran): the autoplay
+     * still lands every tile dead centre, and a finger whose moves carry
+     * their own time is judged where the orb was at each landing.
+     */
+    @Test
+    fun slowFramesJudgeLandingsAtTheirOwnTime() = each { name, d, _, path ->
+        val auto = play(path, d, fps = 8f) { h, t -> AutoSteer(h).play(t) }
+        assertEquals("$name: autoplay all Perfect at 8 fps", auto.total, auto.perfect)
+        // A finger: every 5 ms it moves to where the orb should be, its moves reaching the game once a frame.
+        val finger = play(path, d, fps = 8f) { h, t ->
+            var m = t - 125f
+            var at = h.x
+            while (m < t) { m += 5f; val want = h.ideal(m); h.steer(want - at, m); at = want }
+        }
+        assertEquals("$name: finger all Perfect at 8 fps", finger.total, finger.perfect)
     }
 
     @Test

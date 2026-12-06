@@ -332,7 +332,8 @@ private fun BoardView(
                                     if (c.pressed) {
                                         val dx = c.position.x - lastX
                                         lastX = c.position.x
-                                        if (!paused && !finished && !autoplay) hopper.steer(dx / board.unit * STEER)
+                                        // At the move's own time: a landing before it is judged where the orb was.
+                                        if (!paused && !finished && !autoplay) hopper.steer(dx / board.unit * STEER, (audio.songMsAt(c.uptimeMillis) - offset).toFloat())
                                     } else {
                                         val other = ev.changes.firstOrNull { it.pressed && it.id.value != id }
                                         id = other?.id?.value ?: -1L
