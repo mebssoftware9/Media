@@ -59,7 +59,8 @@ class Board(
     val lookMs = settings.lookMs(diff)
     private val rich = settings.effects
 
-    val arena = Arena(World.DEEP_IMPACT, density, rich = rich)
+    /** The level's own world: Deep Impact's arena for Level 01, Void's for Level 02. */
+    val arena = Arena(World.of(level.worldId), density, rich = rich)
     val signal = ArenaSignal()
     private val glows = Glows()
     private val path = Path()

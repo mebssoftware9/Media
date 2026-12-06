@@ -60,9 +60,10 @@ import androidx.compose.ui.unit.sp
 // ============================================================================
 //  HOME - the music universe: the featured level, the player, the day
 //
-//  The arena of the featured level plays behind it all, to a steady beat.
-//  One big button plays; the player's level, streak and stars are always in
-//  view; the day's challenges sit underneath.
+//  Deep Impact's arena plays behind it all, to a steady beat, with the
+//  game's name in its arch. The card under it is the level to play next;
+//  one big button plays it; the player's level, streak and stars are always
+//  in view; the day's challenges sit underneath.
 // ============================================================================
 
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -77,17 +78,18 @@ fun HomeScreen(onPlay: (CampaignLevel, Difficulty) -> Unit, onTab: (Tab) -> Unit
     val context = LocalContext.current
     val progress = remember { Progress.get(context) }
     @Suppress("UNUSED_VARIABLE") val follow = progress.version
-    val featured = Campaign.levels.first()
-    val manifest = remember { Levels.manifest(context, featured) }
+    val featured = Campaign.featured(progress)
+    val manifest = remember(featured) { Levels.manifest(context, featured) }
     var diff by remember { mutableStateOf(progress.settings.difficulty) }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Ink.Ground)) {
-        // The featured level's arena, alive, and the game's name inside its
-        // arch. The arch's size follows Arena.drawArch: radius 0.40 of the
-        // width (at most 0.8 of the horizon's depth), the inner ring 0.56 of it.
+        // The game's own arena, alive, and its name inside the arch, whatever
+        // level is next. The arch's size follows Arena.drawArch: radius 0.40
+        // of the width (at most 0.8 of the horizon's depth), the inner ring
+        // 0.56 of it.
         val horizon = ArtHeight * 0.50f
         val inner = min(maxWidth.value * 0.40f, horizon.value * 0.80f).dp * 0.56f
-        LevelArt(featured.world, Modifier.fillMaxWidth().height(ArtHeight), animated = true, horizon = 0.50f, core = false)
+        LevelArt(World.DEEP_IMPACT, Modifier.fillMaxWidth().height(ArtHeight), animated = true, horizon = 0.50f, core = false)
         Box(
             Modifier.fillMaxWidth().height(ArtHeight)
                 .background(Brush.verticalGradient(0f to Color(0x8803050C), 0.18f to Color.Transparent, 0.62f to Color.Transparent, 1f to Ink.Ground))

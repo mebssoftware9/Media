@@ -86,7 +86,7 @@ fun LevelsScreen(onOpen: (CampaignLevel) -> Unit, onTab: (Tab) -> Unit) {
                 }
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    "New levels arrive as downloads in later updates; Level 01 is in the game and plays offline.",
+                    "Levels 01 and 02 are in the game and play offline; new levels arrive as downloads.",
                     style = Type.Small.copy(color = Ink.Faint), modifier = Modifier.padding(horizontal = 6.dp)
                 )
                 Spacer(Modifier.height(20.dp))
@@ -116,7 +116,7 @@ private fun LevelCard(l: CampaignLevel, open: Boolean, progress: Progress, onCli
     val c = Color(l.world.primary)
     Panel(Modifier.fillMaxWidth().clickable(enabled = open && here) { Sfx.play(Sound.TAP); onClick() }, accent = if (open) c else Ink.Line, padding = 0.dp) {
         Column {
-            Box(Modifier.fillMaxWidth().height(if (l.number == 1) 150.dp else 104.dp)) {
+            Box(Modifier.fillMaxWidth().height(if (here && open) 150.dp else 104.dp)) {
                 LevelArt(l.world, Modifier.fillMaxSize(), locked = !open, horizon = 0.78f, seed = l.number.toLong())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xEE070D24))))
                 Row(Modifier.align(Alignment.TopStart).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {

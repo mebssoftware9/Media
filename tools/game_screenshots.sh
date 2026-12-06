@@ -209,6 +209,17 @@ start
 sleep 8
 shot 23-home-after
 
+echo "== level 02, Normal, played by autoplay: its first minute"
+alive "level 02, Normal, played by autoplay"
+READY=$(logcount "ready:")
+start --es screen play --ei level 2 --es diff normal --ez autoplay true
+wait_log "ready:" "$READY" 90 || echo "::warning::Level 02 did not load in 90 s"
+T1=$(date +%s)
+# Void, 104 BPM: the first note at 7.3 s, the kick in at 21 s.
+at 12; shot 23b-void-opening fast
+at 30; shot 23c-void-groove fast
+at 62; shot 23d-void-groove-late fast
+
 echo "== player hub"
 alive "player hub"
 start --es screen hub

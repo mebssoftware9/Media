@@ -4,9 +4,9 @@ package com.media.app
 //  CAMPAIGN - the levels, their worlds, how each one opens, and what a run
 //  earns: stars, daily challenges, achievements, experience
 //
-//  The blueprint's rules, as data and plain functions. Level 01 ships in the
-//  app; the others are announced with their unlock rule and arrive later as
-//  downloads.
+//  The blueprint's rules, as data and plain functions. Levels 01 and 02 ship
+//  in the app; the others are announced with their unlock rule and arrive
+//  later as downloads.
 //
 //  Pure Kotlin, no Android: the JVM tests check the rules.
 // ============================================================================
@@ -28,6 +28,11 @@ enum class World(
     OVERLOAD("overload", "Overload", "Amber industrial energy world", 0xFFFFA62B.toInt(), 0xFFFF5A36.toInt(), 0xFF1A0B04.toInt()),
     FROSTLINE("frostline", "Frostline", "Icy cyan crystalline environment", 0xFF3EE6FF.toInt(), 0xFFA9F3FF.toInt(), 0xFF031820.toInt()),
     AFTERSHOCK("aftershock", "Aftershock", "Shattered stage after the storm", 0xFFFF4D6D.toInt(), 0xFFFFC857.toInt(), 0xFF1A050B.toInt());
+
+    companion object {
+        /** The world a level's manifest names (its world_id); Deep Impact if it names none we know. */
+        fun of(id: String): World = entries.firstOrNull { it.id == id } ?: DEEP_IMPACT
+    }
 }
 
 /** How a level opens. */
@@ -60,7 +65,7 @@ interface Records {
 object Campaign {
     val levels = listOf(
         CampaignLevel(1, "Deep Impact", World.DEEP_IMPACT, Unlock.Bundled, "levels/level-01"),
-        CampaignLevel(2, "Void", World.VOID, Unlock.Complete(1), null),
+        CampaignLevel(2, "Void", World.VOID, Unlock.Complete(1), "levels/level-02"),
         CampaignLevel(3, "Overload", World.OVERLOAD, Unlock.StarsIn(2, 2), null),
         CampaignLevel(4, "Frostline", World.FROSTLINE, Unlock.Complete(3), null),
         CampaignLevel(5, "Aftershock", World.AFTERSHOCK, Unlock.ThreeStarsAnywhere(), null)
@@ -77,6 +82,13 @@ object Campaign {
 
     /** Unlocked and its files are here: it can be played now. */
     fun playable(l: CampaignLevel, r: Records): Boolean = l.asset != null && unlocked(l, r)
+
+    /**
+     * The level to play next: the first one that can be played and is not
+     * finished yet; when all are, the last one that can be played.
+     */
+    fun featured(r: Records): CampaignLevel =
+        levels.firstOrNull { playable(it, r) && !r.completed(it.number) } ?: levels.lastOrNull { playable(it, r) } ?: levels.first()
 
     /** The next level after [n], if there is one. */
     fun next(n: Int): CampaignLevel? = levels.firstOrNull { it.number == n + 1 }

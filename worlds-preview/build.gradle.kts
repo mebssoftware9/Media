@@ -1,7 +1,7 @@
 // The game's pure-Kotlin core on the plain JVM: the chart model, the judging
 // and scoring (Run.kt), the level files' reader (LevelData.kt) and the
 // campaign's rules (Campaign.kt), compiled straight from the app's own
-// sources, so the tests read the bundled Level 01 exactly as the game does.
+// sources, so the tests read the bundled levels exactly as the game does.
 //
 // The audio analysis the chart tool uses (SoundShape.kt, BeatGrid.kt) lives
 // here, not in the app: levels are charted ahead of time (LevelMaker).
@@ -40,7 +40,7 @@ dependencies {
 }
 
 tasks.test {
-    // The bundled level's files are read from the app's assets.
-    systemProperty("level.dir", rootProject.file("app/src/main/assets/levels/level-01").absolutePath)
+    // The bundled levels' files are read from the app's assets.
+    systemProperty("levels.dir", rootProject.file("app/src/main/assets/levels").absolutePath)
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

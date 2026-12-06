@@ -126,6 +126,7 @@ fun SettingsScreen(onCalibrate: () -> Unit, onTab: (Tab) -> Unit) {
                     Text("Via ${BuildConfig.VERSION_NAME}", style = Type.Strong)
                     Spacer(Modifier.height(4.dp))
                     Text("Level 01 \"Deep Impact\": Hypnotic Dark Beat by secretsafe_cc.", style = Type.Small.copy(color = Ink.Dim))
+                    Text("Level 02 \"Void\": Obsidian Impact by unearthlychurchchoirs8420.", style = Type.Small.copy(color = Ink.Dim))
                 }
                 Spacer(Modifier.height(16.dp))
             }

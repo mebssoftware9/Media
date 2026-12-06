@@ -45,6 +45,10 @@ class ScreenShots {
     @Before fun only() {
         assumeTrue("set -Pvia.shots=1", !System.getProperty("via.shots").isNullOrEmpty())
         rule.mainClock.autoAdvance = false
+        // Every screen starts from a new player: the records are one object
+        // for the whole run, and a test that finishes a level must not open
+        // Level 02 on the screens drawn after it.
+        Progress::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
     }
 
     private fun shot(name: String, advanceMs: Long = 600, content: @Composable () -> Unit) {
@@ -62,7 +66,16 @@ class ScreenShots {
         println("shot $name ${bmp.width}x${bmp.height}")
     }
 
-    private fun level(): LoadedLevel = runBlocking { Levels.load(context, Campaign.level(1))!! }
+    private fun level(n: Int = 1): LoadedLevel = runBlocking { Levels.load(context, Campaign.level(n))!! }
+
+    /** A player who has finished Level 01: Level 02 is open. */
+    private fun finishedLevel01() {
+        val l = level(1)
+        val c = l.charts.getValue(Difficulty.NORMAL)
+        val run = played(l, Difficulty.NORMAL, c.lastMs + 2000f, 30)
+        run.finish()
+        Progress.get(context).record(1, run, Difficulty.NORMAL, completed = true)
+    }
 
     /** Level 01 on [d], played to [untilMs]: every [missEvery]th note missed, the rest a little loose. */
     private fun played(l: LoadedLevel, d: Difficulty, untilMs: Float, missEvery: Int = 17): Run {
@@ -170,6 +183,23 @@ class ScreenShots {
     }
 
     @Test fun hub() = shot("12-hub") { HubScreen(onTab = {}) }
+
+    // Level 02, "Void": its own world on the board, and the menus once Level 01 is done.
+    @Test fun voidPlay() {
+        val l = level(2)
+        shot("14-void-play") { BoardAt(l, Difficulty.NORMAL, played(l, Difficulty.NORMAL, 61000f, 40), 61000f) }
+    }
+
+    @Test fun voidAdvanced() {
+        val l = level(2)
+        shot("15-void-hard-advanced") { BoardAt(l, Difficulty.HARD, played(l, Difficulty.HARD, 166000f, 90), 166000f) }
+    }
+
+    @Test fun levelsWithVoidOpen() { finishedLevel01(); shot("16-levels-void-open") { LevelsScreen(onOpen = {}, onTab = {}) } }
+
+    @Test fun homeNextVoid() { finishedLevel01(); shot("17-home-next-void", 1200) { HomeScreen(onPlay = { _, _ -> }, onTab = {}) } }
+
+    @Test fun voidLevelScreen() { level(2); shot("18-void-level", 1200) { LevelScreen(Campaign.level(2), onPlay = {}, onBack = {}) } }
 
     @Test fun settings() = shot("13-settings") { SettingsScreen(onCalibrate = {}, onTab = {}) }
 }

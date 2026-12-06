@@ -68,6 +68,31 @@ each file's size and sha256, sections, beats), `chart-easy|normal|hard.json`,
 `bands.bin` (the song's three bands at 50 Hz, for the arena) and
 `deep-impact.mp3`.
 
+## Level 02: Void
+
+"Obsidian Impact" by unearthlychurchchoirs8420, 104.47 BPM, 3:29, D minor,
+in Void's purple world; it opens when Level 01 is finished. A generated
+master joined from several takes: its beat wanders up to 110 ms from any
+one tempo and jumps at a seam near 3:03, so `LevelMaker` follows it beat by
+beat (563-596 ms apart) instead of fitting one grid. Its low end swells in
+over 120 ms after each beat, so notes sit on the sharp click on the beat
+(mids and highs), not on the bass. Opening, build, a long groove, a
+breather, a second groove, 37 seconds of the loudest part as the advanced
+section, and the heavy finale; the last note is the song's last hit, at
+3:24.8. About as many notes a second as Level 01 at a slower tempo, so more
+of them fall between the beats.
+
+| | Notes | Holds | Doubles |
+| --- | --- | --- | --- |
+| Easy | 202 | 5 | 14 |
+| Normal | 446 | 12 | 27 |
+| Hard | 667 | 10 | 23 |
+
+Its files are `levels/level-02/`, the same set, with `obsidian-impact.mp3`
+(4.9 MB, the song as delivered, cover art taken out). The two levels put
+about 9 MB of music in the app; everything after them is meant to arrive as
+downloads (Supabase).
+
 ## Sound
 
 The game's own sounds are made for Via by `tools/make_sounds.py` (numpy and
@@ -75,7 +100,8 @@ ffmpeg, no samples): a hit for each judgement, a miss, a hold's end, the
 count-in on the song's beat, combo milestones, the finale's impact and a full
 combo, the results' count-up, stars, record and level up, button taps and the
 Play rush. They are 17 small OGGs at 48 kHz in `res/raw` (about 330 KB), built
-on A and E with no third so they sit over Level 01 (A minor). `Sfx.kt` plays
+on A and E with no third so they sit over Level 01 (A minor) and Level 02
+(D minor, where A and E are its fifth and ninth). `Sfx.kt` plays
 them through a SoundPool, each at its own level.
 
 In a run the song plays at 70%: the tracks are mastered to full scale, and the
@@ -117,10 +143,10 @@ target 36. Application id `app.devbangs.media`, namespace `com.media.app`.
 | `GameTheme.kt`, `Ui.kt` | Colours, type, and the parts every screen is made of |
 
 `Chart.kt`, `Run.kt`, `LevelData.kt` and `Campaign.kt` are plain Kotlin:
-`worlds-preview` compiles them on the JVM. `Level01Test` reads the bundled
-level exactly as the game does and checks its files, its timing, its
-two-thumb playability and its pacing, and plays it perfectly and badly;
-`CampaignTest` checks the rules.
+`worlds-preview` compiles them on the JVM. `Level01Test` and `Level02Test`
+read each bundled level exactly as the game does and check its files, its
+timing, its two-thumb playability and its pacing, and play it perfectly and
+badly; `CampaignTest` checks the rules.
 
 ```bash
 ./gradlew :worlds-preview:test

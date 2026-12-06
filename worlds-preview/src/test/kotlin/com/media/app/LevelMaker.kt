@@ -9,6 +9,7 @@ import java.security.MessageDigest
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -40,6 +41,11 @@ import kotlin.math.sqrt
 //
 //   LEVEL_WAV=mono.wav LEVEL_MP3=level.mp3 LEVEL_OUT=app/src/main/assets/levels/level-01 \
 //     ./gradlew :worlds-preview:test --tests '*LevelMaker*'
+//
+//  Level 01 is the default. Another level says what it is and how its song
+//  is made (see Meta): LEVEL_NUMBER, LEVEL_TITLE, LEVEL_SONG, LEVEL_ARTIST,
+//  LEVEL_WORLD, LEVEL_AUDIO (the file name it ships as), and when the song
+//  needs it LEVEL_GRID=track, LEVEL_HIT=click, LEVEL_BPM, LEVEL_DOWNBEAT.
 // ============================================================================
 
 class LevelMaker {
@@ -51,34 +57,67 @@ class LevelMaker {
         val out = System.getenv("LEVEL_OUT")
         assumeTrue("set LEVEL_WAV, LEVEL_MP3 and LEVEL_OUT", wav != null && mp3 != null && out != null)
         val dir = File(out!!).apply { mkdirs() }
+        val meta = Meta()
         val (rate, pcm) = readWav(File(wav!!))
         val song = Heard(rate, pcm)
-        val grid = Grid(song)
+        val grid = Grid(song, meta)
         val plan = Plan(song, grid, System.getenv("LEVEL_PLAN"))
         plan.print()
-        val charts = Difficulty.entries.associateWith { Author(song, grid, plan, it).notes() }
+        val kick = if (meta.hit == "click") song.click else song.low
+        val charts = Difficulty.entries.associateWith { Author(song, kick, grid, plan, it).notes() }
         for ((d, notes) in charts) {
             val nps = notes.size / ((notes.last().time - notes.first().time) / 1000f)
             println("${d.label}: ${notes.size} notes (${notes.count { it.len > 0 }} holds, ${doubles(notes)} doubles), %.2f/s, first %.0f ms, last %.0f ms".format(nps, notes.first().time, notes.last().time))
         }
         // Files.
-        File(mp3!!).copyTo(File(dir, "deep-impact.mp3"), overwrite = true)
+        File(mp3!!).copyTo(File(dir, meta.audio), overwrite = true)
         writeBands(song, File(dir, "bands.bin"))
-        for ((d, notes) in charts) File(dir, "chart-${d.name.lowercase()}.json").writeText(chartJson(d, grid, notes))
-        File(dir, "level.json").writeText(levelJson(dir, song, grid, plan, charts))
+        for ((d, notes) in charts) File(dir, "chart-${d.name.lowercase()}.json").writeText(chartJson(meta, d, grid, notes))
+        File(dir, "level.json").writeText(levelJson(meta, dir, song, grid, plan, charts))
         println("wrote ${dir.listFiles()!!.joinToString { it.name + " " + it.length() }}")
     }
 
     private fun doubles(notes: List<N>) = notes.zipWithNext().count { (a, b) -> abs(a.time - b.time) < 1f }
+
+    /** What the level is, and how its song is made: Level 01's unless the environment says otherwise. */
+    class Meta {
+        private fun env(k: String) = System.getenv(k)?.takeIf { it.isNotBlank() }
+        val number = env("LEVEL_NUMBER")?.toInt() ?: 1
+        val id = "level_%02d".format(number)
+        val title = env("LEVEL_TITLE") ?: "Deep Impact"
+        val song = env("LEVEL_SONG") ?: "Hypnotic Dark Beat"
+        val artist = env("LEVEL_ARTIST") ?: "secretsafe_cc"
+        val world = env("LEVEL_WORLD") ?: "deep-impact"
+        val audio = env("LEVEL_AUDIO") ?: "deep-impact.mp3"
+        /**
+         * How the beat is found. "kick": one tempo for the whole song, each
+         * beat pulled to its kick (Level 01, whose kick is punchy and steady).
+         * "track": followed beat by beat, for a song whose tempo wanders more
+         * than a kick's width (a generated master joined from several takes).
+         */
+        val grid = env("LEVEL_GRID") ?: "kick"
+        /**
+         * The sound a beat note is put on. "low": the kick's attack (Level 01).
+         * "click": the sharp attack on the beat, mids and highs together, for
+         * a song whose low end swells in slowly after it.
+         */
+        val hit = env("LEVEL_HIT") ?: "low"
+        /** A tempo to look near, when the song is outside 107-150 BPM. */
+        val bpm = env("LEVEL_BPM")?.toDouble()
+        /** The beat the first bar starts on, when the song has a pickup bar. */
+        val downbeat = env("LEVEL_DOWNBEAT")?.toInt()
+    }
 
     // ------------------------------------------------------------ hear --
 
     /** The song at 1 ms: per band an envelope and its attacks (rises). */
     class Heard(val rate: Int, pcm: FloatArray) {
         val ms = (pcm.size.toLong() * 1000 / rate).toInt()
-        val low = Band(pcm, rate, 30f, 140f)
-        val mid = Band(pcm, rate, 300f, 3000f)
-        val high = Band(pcm, rate, 5000f, 0f)
+        val low = Band.filtered(pcm, rate, 30f, 140f)
+        val mid = Band.filtered(pcm, rate, 300f, 3000f)
+        val high = Band.filtered(pcm, rate, 5000f, 0f)
+        /** The sharp attack on a beat: mids and highs together, each at its own scale. */
+        val click = Band.mix(mid, high)
         val bands50: Triple<FloatArray, FloatArray, FloatArray>
 
         init {
@@ -89,33 +128,12 @@ class LevelMaker {
         }
     }
 
-    class Band(pcm: FloatArray, rate: Int, lo: Float, hi: Float) {
-        val env: FloatArray
-        val rise: FloatArray
+    class Band(val env: FloatArray, val rise: FloatArray) {
         /** A strong attack: the 90th percentile of local maxima. */
         val strong: Float
 
         init {
-            var y = pcm.copyOf()
-            if (lo > 0f) repeat(2) { y = biquad(y, rate, lo, high = true) }
-            if (hi > 0f) repeat(2) { y = biquad(y, rate, hi, high = false) }
-            val hop = rate / 1000
-            val n = y.size / hop
-            val e = FloatArray(n)
-            for (i in 0 until n) {
-                var s = 0.0
-                for (j in 0 until hop) { val v = y[i * hop + j]; s += v * v }
-                e[i] = sqrt(s / hop).toFloat()
-            }
-            // 5 ms smoothing, then the attack: the rise, never the fall.
-            env = FloatArray(n)
-            for (i in 0 until n) {
-                var s = 0f; var c = 0
-                for (j in -2..2) { val k = i + j; if (k in 0 until n) { s += e[k]; c++ } }
-                env[i] = s / c
-            }
-            rise = FloatArray(n)
-            for (i in 1 until n) rise[i] = max(0f, env[i] - env[i - 1]) * 1000f
+            val n = rise.size
             val peaks = ArrayList<Float>()
             for (i in 1 until n - 1) if (rise[i] > 0f && rise[i] >= rise[i - 1] && rise[i] > rise[i + 1]) peaks.add(rise[i])
             peaks.sort()
@@ -135,68 +153,168 @@ class LevelMaker {
             for (i in max(0, a.toInt()) until min(env.size, b.toInt())) { s += env[i]; c++ }
             return if (c == 0) 0f else (s / c).toFloat()
         }
+
+        companion object {
+            /** [lo]..[hi] Hz of [pcm] (0 for no edge), heard at 1 ms. */
+            fun filtered(pcm: FloatArray, rate: Int, lo: Float, hi: Float): Band {
+                var y = pcm.copyOf()
+                if (lo > 0f) repeat(2) { y = biquad(y, rate, lo, high = true) }
+                if (hi > 0f) repeat(2) { y = biquad(y, rate, hi, high = false) }
+                val hop = rate / 1000
+                val n = y.size / hop
+                val e = FloatArray(n)
+                for (i in 0 until n) {
+                    var s = 0.0
+                    for (j in 0 until hop) { val v = y[i * hop + j]; s += v * v }
+                    e[i] = sqrt(s / hop).toFloat()
+                }
+                // 5 ms smoothing, then the attack: the rise, never the fall.
+                val env = FloatArray(n)
+                for (i in 0 until n) {
+                    var s = 0f; var c = 0
+                    for (j in -2..2) { val k = i + j; if (k in 0 until n) { s += e[k]; c++ } }
+                    env[i] = s / c
+                }
+                val rise = FloatArray(n)
+                for (i in 1 until n) rise[i] = max(0f, env[i] - env[i - 1]) * 1000f
+                return Band(env, rise)
+            }
+
+            /** [a] and [b] heard as one, each scaled by its own strong attack. */
+            fun mix(a: Band, b: Band): Band {
+                val n = min(a.rise.size, b.rise.size)
+                return Band(
+                    FloatArray(n) { a.env[it] / a.strong + b.env[it] / b.strong },
+                    FloatArray(n) { a.rise[it] / a.strong + b.rise[it] / b.strong }
+                )
+            }
+        }
     }
 
     // ------------------------------------------------------------ beat --
 
     /** Every beat's time in ms, following the song; [down] is the first downbeat's index. */
-    class Grid(song: Heard) {
+    class Grid(song: Heard, meta: Meta = Meta()) {
         val beats: DoubleArray
         val period: Double
         val down: Int
 
         init {
-            val o = song.low.rise
-            val top = o.maxOrNull()!!.coerceAtLeast(1e-9f)
-            // Tempo and phase: fold the kick attacks by period, 1 ms bins.
-            var bestS = -1.0; var bestP = 500.0; var bestPh = 0
-            fun tryPeriod(p: Double) {
-                val bins = DoubleArray(p.toInt() + 2)
-                for (i in o.indices) if (o[i] > 0f) bins[(i % p).toInt()] += (o[i] / top).toDouble()
-                for (i in bins.indices) {
-                    val s = bins[i] + bins[(i + 1) % bins.size] + bins[(i - 1 + bins.size) % bins.size]
-                    if (s > bestS) { bestS = s; bestP = p; bestPh = i }
+            if (meta.grid == "track") {
+                val t = tracked(song, meta)
+                beats = t.first; period = t.second
+                down = meta.downbeat ?: downbeat(song, beats)
+                println("grid: tracked, %.3f ms = %.3f BPM on average, %d beats from %.0f ms, beat to beat %.0f-%.0f ms, first bar at beat %d".format(
+                    period, 60000 / period, beats.size, beats.first(), (1 until beats.size).minOf { beats[it] - beats[it - 1] },
+                    (1 until beats.size).maxOf { beats[it] - beats[it - 1] }, down))
+            } else {
+                val o = song.low.rise
+                val top = o.maxOrNull()!!.coerceAtLeast(1e-9f)
+                // Tempo and phase: fold the kick attacks by period, 1 ms bins.
+                var bestS = -1.0; var bestP = 500.0; var bestPh = 0
+                fun tryPeriod(p: Double) {
+                    val bins = DoubleArray(p.toInt() + 2)
+                    for (i in o.indices) if (o[i] > 0f) bins[(i % p).toInt()] += (o[i] / top).toDouble()
+                    for (i in bins.indices) {
+                        val s = bins[i] + bins[(i + 1) % bins.size] + bins[(i - 1 + bins.size) % bins.size]
+                        if (s > bestS) { bestS = s; bestP = p; bestPh = i }
+                    }
                 }
-            }
-            // 107 to 150 BPM, coarse, then to a hundredth of a ms around the best.
-            var p = 400.0
-            while (p <= 560.0) { tryPeriod(p); p += 0.5 }
-            val coarse = bestP
-            p = coarse - 1.0
-            while (p <= coarse + 1.0) { tryPeriod(p); p += 0.01 }
-            period = bestP
-            // Each beat pulled to the kick it lands on, when there is one.
-            val n = ((song.ms - bestPh) / period).toInt() + 1
-            val seen = DoubleArray(n) { Double.NaN }
-            for (k in 0 until n) {
-                val t = bestPh + k * period
-                val (at, s) = song.low.attackNear(t, 45)
-                if (s >= 0.35f) seen[k] = at.toDouble()
-            }
-            // Smoothed: a local line through the seen beats within 8 either side.
-            beats = DoubleArray(n) { k ->
-                var sw = 0.0; var sx = 0.0; var sy = 0.0; var sxx = 0.0; var sxy = 0.0
-                for (j in max(0, k - 8)..min(n - 1, k + 8)) {
-                    val y = seen[j]; if (y.isNaN()) continue
-                    val x = (j - k).toDouble()
-                    val r = y - (bestPh + j * period)
-                    val w = 1.0 / (1.0 + abs(x) / 4.0)
-                    sw += w; sx += w * x; sy += w * r; sxx += w * x * x; sxy += w * x * r
+                // 107 to 150 BPM, coarse, then to a hundredth of a ms around the best.
+                var p = 400.0
+                while (p <= 560.0) { tryPeriod(p); p += 0.5 }
+                val coarse = bestP
+                p = coarse - 1.0
+                while (p <= coarse + 1.0) { tryPeriod(p); p += 0.01 }
+                period = bestP
+                // Each beat pulled to the kick it lands on, when there is one.
+                val n = ((song.ms - bestPh) / period).toInt() + 1
+                val seen = DoubleArray(n) { Double.NaN }
+                for (k in 0 until n) {
+                    val t = bestPh + k * period
+                    val (at, s) = song.low.attackNear(t, 45)
+                    if (s >= 0.35f) seen[k] = at.toDouble()
                 }
-                val base = bestPh + k * period
-                if (sw < 2.5) base else {
-                    val den = sw * sxx - sx * sx
-                    val intercept = if (abs(den) < 1e-9) sy / sw else (sy * sxx - sx * sxy) / den
-                    base + intercept.coerceIn(-45.0, 45.0)
+                // Smoothed: a local line through the seen beats within 8 either side.
+                beats = DoubleArray(n) { k ->
+                    var sw = 0.0; var sx = 0.0; var sy = 0.0; var sxx = 0.0; var sxy = 0.0
+                    for (j in max(0, k - 8)..min(n - 1, k + 8)) {
+                        val y = seen[j]; if (y.isNaN()) continue
+                        val x = (j - k).toDouble()
+                        val r = y - (bestPh + j * period)
+                        val w = 1.0 / (1.0 + abs(x) / 4.0)
+                        sw += w; sx += w * x; sy += w * r; sxx += w * x * x; sxy += w * x * r
+                    }
+                    val base = bestPh + k * period
+                    if (sw < 2.5) base else {
+                        val den = sw * sxx - sx * sx
+                        val intercept = if (abs(den) < 1e-9) sy / sw else (sy * sxx - sx * sxy) / den
+                        base + intercept.coerceIn(-45.0, 45.0)
+                    }
                 }
+                // The downbeat: the beat of the bar where the kick lands hardest.
+                val byPhase = DoubleArray(4)
+                for (k in beats.indices) byPhase[k % 4] += song.low.attackNear(beats[k], 30).second
+                down = meta.downbeat ?: byPhase.indices.maxByOrNull { byPhase[it] }!!
+                val off = beats.indices.filter { !seen[it].isNaN() }.map { seen[it] - beats[it] }
+                println("grid: %.3f ms = %.3f BPM, phase %d ms, %d beats, %d on a kick, |kick - beat| mean %.1f ms, downbeat phase %d".format(
+                    period, 60000 / period, bestPh, n, off.size, off.map { abs(it) }.average(), down))
             }
-            // The downbeat: the beat of the bar where the kick lands hardest.
-            val byPhase = DoubleArray(4)
-            for (k in beats.indices) byPhase[k % 4] += song.low.attackNear(beats[k], 30).second
-            down = byPhase.indices.maxByOrNull { byPhase[it] }!!
-            val off = beats.indices.filter { !seen[it].isNaN() }.map { seen[it] - beats[it] }
-            println("grid: %.3f ms = %.3f BPM, phase %d ms, %d beats, %d on a kick, |kick - beat| mean %.1f ms, downbeat phase %d".format(
-                period, 60000 / period, bestPh, n, off.size, off.map { abs(it) }.average(), down))
+        }
+
+        private companion object {
+            /**
+             * The beat followed through the song: the tempo from the whole of
+             * it, then the chain of beats that lands on the most attacks while
+             * each gap stays near that tempo (dynamic programming over 1 ms,
+             * gaps within 12% and dearer the further they stray).
+             */
+            fun tracked(song: Heard, meta: Meta): Pair<DoubleArray, Double> {
+                val n = song.low.rise.size
+                val on = FloatArray(n) {
+                    min(3f, song.low.rise[it] / song.low.strong + 0.5f * song.mid.rise[it] / song.mid.strong + 0.25f * song.high.rise[it] / song.high.strong)
+                }
+                // Tempo: fold the attacks by period, 1 ms bins, peak against the mean.
+                fun fold(p: Double): Double {
+                    val bins = DoubleArray(p.toInt() + 2)
+                    for (i in 0 until n) if (on[i] > 0f) bins[(i % p).toInt()] += on[i].toDouble()
+                    val mean = bins.average()
+                    var best = 0.0
+                    for (i in bins.indices) best = max(best, bins[i] + bins[(i + 1) % bins.size] + bins[(i - 1 + bins.size) % bins.size])
+                    return best / (mean + 1e-9)
+                }
+                val (lo, hi) = meta.bpm?.let { 60000.0 / (it * 1.04) to 60000.0 / (it * 0.96) } ?: (400.0 to 560.0)
+                var bestP = lo; var bestS = -1.0
+                var p = lo
+                while (p <= hi) { val s = fold(p); if (s > bestS) { bestS = s; bestP = p }; p += 0.5 }
+                val coarse = bestP
+                p = coarse - 1.0
+                while (p <= coarse + 1.0) { val s = fold(p); if (s > bestS) { bestS = s; bestP = p }; p += 0.01 }
+                // The chain.
+                val shortest = (bestP * 0.88).toInt(); val longest = (bestP * 1.12).toInt()
+                val pen = DoubleArray(longest - shortest + 1) { val r = ln((shortest + it) / bestP); -400.0 * r * r }
+                val score = DoubleArray(n) { on[it].toDouble() }
+                val back = IntArray(n) { -1 }
+                for (t in longest until n) {
+                    var bv = Double.NEGATIVE_INFINITY; var bt = -1
+                    for (j in pen.indices) { val v = score[t - shortest - j] + pen[j]; if (v > bv) { bv = v; bt = t - shortest - j } }
+                    if (bv > 0) { score[t] = on[t] + bv; back[t] = bt }
+                }
+                var t = n - longest
+                for (i in n - longest until n) if (score[i] > score[t]) t = i
+                val chain = ArrayList<Int>()
+                while (t >= 0) { chain.add(t); t = back[t] }
+                chain.reverse()
+                val beats = DoubleArray(chain.size) { chain[it].toDouble() }
+                return beats to (beats.last() - beats.first()) / (beats.size - 1)
+            }
+
+            /** The beat of the bar where the low end is heaviest just after. */
+            fun downbeat(song: Heard, beats: DoubleArray): Int {
+                val byPhase = DoubleArray(4)
+                for (k in 0 until beats.size - 1) byPhase[k % 4] += song.low.meanEnv(beats[k], beats[k] + 200).toDouble()
+                return byPhase.indices.maxByOrNull { byPhase[it] }!!
+            }
         }
 
         val bpm: Double get() = 60000.0 / period
@@ -293,7 +411,7 @@ class LevelMaker {
     /** A note being written: [len] > 0 for a hold, in ms. */
     class N(var time: Double, val lane: Int, val len: Double = 0.0, val sound: Char)
 
-    class Author(val song: Heard, val grid: Grid, val plan: Plan, val d: Difficulty) {
+    class Author(val song: Heard, val kick: Band, val grid: Grid, val plan: Plan, val d: Difficulty) {
         private val notes = ArrayList<N>()
         /** Until when each thumb is holding. */
         private val busyUntil = DoubleArray(2)
@@ -345,7 +463,7 @@ class LevelMaker {
             val hatNeed = 0.4f
             val beatLen = grid.at(bar, 4) - grid.at(bar, 0)
             fun kickOn(beat: Int, alsoGrid: Boolean = false) {
-                val t = hit(bar, beat * 4, song.low, kickNeed) ?: (if (alsoGrid) grid.at(bar, beat * 4) else null) ?: return
+                val t = hit(bar, beat * 4, kick, kickNeed) ?: (if (alsoGrid) grid.at(bar, beat * 4) else null) ?: return
                 add(t, lanes[beat], 'k')
             }
             fun offbeat(step: Int) {
@@ -356,7 +474,7 @@ class LevelMaker {
                 add(t, lane, 'm')
             }
             fun hold(beat: Int, beats: Double, lane: Int) {
-                val t = hit(bar, beat * 4, song.low, 0.2f) ?: hit(bar, beat * 4, song.mid, 0.2f) ?: grid.at(bar, beat * 4)
+                val t = hit(bar, beat * 4, kick, 0.2f) ?: hit(bar, beat * 4, song.mid, 0.2f) ?: grid.at(bar, beat * 4)
                 add(t, lane, 'h', beats * beatLen - beatLen * 0.25)
             }
             when (s.role) {
@@ -386,10 +504,10 @@ class LevelMaker {
                 Role.GROOVE, Role.ADVANCED -> {
                     val adv = s.role == Role.ADVANCED
                     val phraseStart = pb % 4 == 0
-                    if (phraseStart && d != Difficulty.EASY) double(grid.at(bar, 0).let { hit(bar, 0, song.low, kickNeed) ?: it }, phrase, 'k')
+                    if (phraseStart && d != Difficulty.EASY) double(grid.at(bar, 0).let { hit(bar, 0, kick, kickNeed) ?: it }, phrase, 'k')
                     when (d) {
                         Difficulty.EASY -> {
-                            if (phraseStart) double(hit(bar, 0, song.low, kickNeed) ?: grid.at(bar, 0), phrase, 'k') else kickOn(0, true)
+                            if (phraseStart) double(hit(bar, 0, kick, kickNeed) ?: grid.at(bar, 0), phrase, 'k') else kickOn(0, true)
                             kickOn(2); if (adv) { kickOn(1); kickOn(3) }
                         }
                         Difficulty.NORMAL -> {
@@ -422,8 +540,8 @@ class LevelMaker {
                     if (bar >= plan.lastBar) return
                     when (d) {
                         Difficulty.EASY -> { kickOn(0, true); kickOn(2) }
-                        Difficulty.NORMAL -> { if (pb % 2 == 0) double(hit(bar, 0, song.low, kickNeed) ?: grid.at(bar, 0), phrase + pb / 2, 'k') else kickOn(0); kickOn(1); kickOn(2); kickOn(3) }
-                        Difficulty.HARD -> { double(hit(bar, 0, song.low, kickNeed) ?: grid.at(bar, 0), phrase + pb, 'k'); for (b in 1 until 4) kickOn(b); offbeat(6); offbeat(14) }
+                        Difficulty.NORMAL -> { if (pb % 2 == 0) double(hit(bar, 0, kick, kickNeed) ?: grid.at(bar, 0), phrase + pb / 2, 'k') else kickOn(0); kickOn(1); kickOn(2); kickOn(3) }
+                        Difficulty.HARD -> { double(hit(bar, 0, kick, kickNeed) ?: grid.at(bar, 0), phrase + pb, 'k'); for (b in 1 until 4) kickOn(b); offbeat(6); offbeat(14) }
                     }
                 }
             }
@@ -432,7 +550,7 @@ class LevelMaker {
         /** The last hit of the song: every thumb at once, then the stage's impact. */
         private fun finale() {
             val last = plan.lastBar
-            val t = (0 until 16).mapNotNull { st -> hit(last, st, song.low, 0.3f) }.firstOrNull() ?: grid.at(last, 0)
+            val t = (0 until 16).mapNotNull { st -> hit(last, st, kick, 0.3f) }.firstOrNull() ?: grid.at(last, 0)
             notes.removeAll { it.time > t - 400 }
             for (l in if (d == Difficulty.EASY) intArrayOf(1, 2) else intArrayOf(0, 3)) notes.add(N(t, l, 0.0, 'f'))
         }
@@ -446,6 +564,8 @@ class LevelMaker {
                 if (out.any { it.lane == n.lane && n.time - max(it.time, it.time + it.len) < 120 }) continue
                 // Two notes a hair apart read as a mistake: together is a double, apart is 100 ms or more.
                 if (out.any { abs(n.time - it.time) in 1f..100f }) continue
+                // Together is one per thumb: a thumb cannot play two lanes at once.
+                if (out.any { abs(n.time - it.time) < 1f && (it.lane < 2) == (n.lane < 2) }) continue
                 out.add(n)
             }
             return out
@@ -454,9 +574,9 @@ class LevelMaker {
 
     // ----------------------------------------------------------- files --
 
-    private fun chartJson(d: Difficulty, grid: Grid, notes: List<N>): String {
+    private fun chartJson(meta: Meta, d: Difficulty, grid: Grid, notes: List<N>): String {
         val sb = StringBuilder()
-        sb.append("{\n  \"song_id\": \"level_01\",\n  \"chart_version\": 1,\n  \"difficulty\": \"${d.name.lowercase()}\",\n")
+        sb.append("{\n  \"song_id\": \"${meta.id}\",\n  \"chart_version\": 1,\n  \"difficulty\": \"${d.name.lowercase()}\",\n")
         sb.append("  \"bpm\": ${"%.3f".format(grid.bpm)},\n  \"notes\": [\n")
         notes.forEachIndexed { i, n ->
             sb.append("    {\"id\": ${i + 1}, \"lane\": ${n.lane}, \"type\": \"${if (n.len > 0) "hold" else "tap"}\", \"time_ms\": ${n.time.roundToInt()}")
@@ -468,7 +588,7 @@ class LevelMaker {
         return sb.toString()
     }
 
-    private fun levelJson(dir: File, song: Heard, grid: Grid, plan: Plan, charts: Map<Difficulty, List<N>>): String {
+    private fun levelJson(meta: Meta, dir: File, song: Heard, grid: Grid, plan: Plan, charts: Map<Difficulty, List<N>>): String {
         fun file(name: String) = File(dir, name).let { "{\"path\": \"$name\", \"size_bytes\": ${it.length()}, \"sha256\": \"${sha(it)}\"}" }
         val beats = grid.beats.joinToString(", ") { it.roundToInt().toString() }
         val sections = plan.sections.joinToString(",\n    ") {
@@ -476,12 +596,12 @@ class LevelMaker {
         }
         val finale = charts.getValue(Difficulty.NORMAL).last().time.roundToInt()
         return """{
-  "song_id": "level_01",
-  "level_number": 1,
-  "title": "Deep Impact",
-  "song_title": "Hypnotic Dark Beat",
-  "artist": "secretsafe_cc",
-  "world_id": "deep-impact",
+  "song_id": "${meta.id}",
+  "level_number": ${meta.number},
+  "title": "${meta.title}",
+  "song_title": "${meta.song}",
+  "artist": "${meta.artist}",
+  "world_id": "${meta.world}",
   "duration_ms": ${song.ms},
   "bpm": ${"%.3f".format(grid.bpm)},
   "asset_version": 1,
@@ -489,7 +609,7 @@ class LevelMaker {
   "minimum_client_version": 1,
   "downbeat_index": ${grid.down},
   "finale_ms": $finale,
-  "audio": ${file("deep-impact.mp3")},
+  "audio": ${file(meta.audio)},
   "bands": ${file("bands.bin")},
   "charts": {
     "easy": ${file("chart-easy.json")},

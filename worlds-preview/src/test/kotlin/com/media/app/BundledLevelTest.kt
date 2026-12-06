@@ -9,12 +9,18 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Level 01 "Deep Impact" as it ships: the files the manifest promises, and
+ * A level as it ships in the game: the files the manifest promises, and
  * charts a person can play with two thumbs, in time with the track, paced
  * as the blueprint asks, played perfectly and badly.
  */
-class Level01Test {
-    private val dir = File(System.getProperty("level.dir") ?: "../app/src/main/assets/levels/level-01")
+abstract class BundledLevelTest(
+    folder: String,
+    private val number: Int,
+    private val title: String,
+    private val world: World,
+    private val tempo: ClosedFloatingPointRange<Float>
+) {
+    private val dir = File(System.getProperty("levels.dir") ?: "../app/src/main/assets/levels", folder)
     private val level = LevelManifest.parse(File(dir, "level.json").readText())
     private val charts = level.charts.mapValues { (_, f) -> ChartFile.parse(File(dir, f.path).readText(), level) }
 
@@ -22,11 +28,12 @@ class Level01Test {
 
     @Test
     fun manifestMatchesItsFiles() {
-        assertEquals("level_01", level.songId)
-        assertEquals(1, level.number)
-        assertEquals("Deep Impact", level.title)
-        assertEquals("deep-impact", level.worldId)
-        assertEquals(World.DEEP_IMPACT.id, level.worldId)
+        assertEquals("level_%02d".format(number), level.songId)
+        assertEquals(number, level.number)
+        assertEquals(title, level.title)
+        assertEquals(world.id, level.worldId)
+        // The campaign plays this very folder.
+        assertEquals("levels/${dir.name}", Campaign.level(number).asset)
         assertEquals(Difficulty.entries.toSet(), level.charts.keys)
         for (f in listOf(level.audio, level.bands) + level.charts.values) {
             val file = File(dir, f.path)
@@ -34,7 +41,7 @@ class Level01Test {
             assertEquals("${f.path} size", f.sizeBytes, file.length())
             assertEquals("${f.path} sha256", f.sha256, sha(file))
         }
-        assertTrue("tempo", level.bpm in 125f..127f)
+        assertTrue("tempo ${level.bpm}", level.bpm in tempo)
         assertTrue("beats", level.beatsMs.size > 300)
         assertTrue("sections in order", level.sections.zipWithNext().all { (a, b) -> a.endMs == b.startMs })
         assertEquals("opening", level.sections.first().role)
@@ -173,3 +180,9 @@ class Level01Test {
         }
     }
 }
+
+/** "Deep Impact": Hypnotic Dark Beat, 126 BPM, a steady grid pulled to its kicks. */
+class Level01Test : BundledLevelTest("level-01", 1, "Deep Impact", World.DEEP_IMPACT, 125f..127f)
+
+/** "Void": Obsidian Impact, 104.5 BPM, its beat followed through the song, notes on its clicks. */
+class Level02Test : BundledLevelTest("level-02", 2, "Void", World.VOID, 103.5f..105.5f)

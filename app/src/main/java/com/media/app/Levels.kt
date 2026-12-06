@@ -9,9 +9,10 @@ import kotlinx.coroutines.withContext
 // ============================================================================
 //  LEVELS - a campaign level's files, read from where they live
 //
-//  Level 01 is in the app's assets: playable the moment the game is
-//  installed, offline. Levels that arrive later will be read the same way
-//  from local storage once downloaded and checked against the manifest.
+//  Levels 01 and 02 are in the app's assets: playable the moment the game is
+//  installed (02 once 01 is finished), offline. Levels that arrive later
+//  will be read the same way from local storage once downloaded and checked
+//  against the manifest.
 // ============================================================================
 
 class LoadedLevel(

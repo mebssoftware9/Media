@@ -23,9 +23,22 @@ class CampaignTest {
         assertEquals(listOf(1, 2, 3), open(Rec(mapOf(2 to 2), setOf(1, 2))))
         assertEquals(listOf(1, 2, 3, 4), open(Rec(mapOf(2 to 2), setOf(1, 2, 3))))
         assertEquals(listOf(1, 2, 5), open(Rec(mapOf(1 to 3), setOf(1))))
-        // Only Level 01 has its files today.
+        // Levels 01 and 02 have their files in the game; 02 opens once 01 is finished.
         assertTrue(Campaign.playable(Campaign.level(1), Rec()))
-        assertFalse(Campaign.playable(Campaign.level(2), Rec(done = setOf(1))))
+        assertFalse(Campaign.playable(Campaign.level(2), Rec()))
+        assertTrue(Campaign.playable(Campaign.level(2), Rec(done = setOf(1))))
+        assertFalse(Campaign.playable(Campaign.level(3), Rec(mapOf(2 to 3), setOf(1, 2))))
+    }
+
+    @Test
+    fun featured() {
+        // Home offers the level to play next: 01, then 02 once 01 is done, and 02 still when both are.
+        assertEquals(1, Campaign.featured(Rec()).number)
+        assertEquals(2, Campaign.featured(Rec(done = setOf(1))).number)
+        assertEquals(2, Campaign.featured(Rec(mapOf(1 to 3, 2 to 1), setOf(1, 2))).number)
+        // Each world's id finds it again; one we do not know is Deep Impact's.
+        for (w in World.entries) assertEquals(w, World.of(w.id))
+        assertEquals(World.DEEP_IMPACT, World.of("nowhere"))
     }
 
     @Test
