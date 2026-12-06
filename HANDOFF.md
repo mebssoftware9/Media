@@ -40,8 +40,18 @@ achievements, settings.  Campaign.kt: the rules.
   LEVEL_HIT=click LEVEL_BPM=104.5 LEVEL_DOWNBEAT=3 LEVEL_PLAN="opening:0-3,
   build:4-7,groove:8-39,breather:40-47,groove:48-63,advanced:64-79,
   finale:80-88"`. Both levels rebuild byte for byte.
+  Level 03's (90 BPM, so `LEVEL_BPM` steers the kick grid): `LEVEL_NUMBER=3
+  LEVEL_TITLE=Overload LEVEL_SONG="Bounce Confident"
+  LEVEL_ARTIST=unearthlychurchchoirs8420 LEVEL_WORLD=overload
+  LEVEL_AUDIO=bounce-confident.mp3 LEVEL_BPM=90 LEVEL_PLAN="opening:0-7,
+  build:8-11,groove:12-35,breather:36-38,groove:39-43,breather:44-45,
+  advanced:46-51,finale:52-59"`, written to `online-levels/level-03`.
   Re-run `BundledLevelTest` and `HopTest` after any change to a chart.
-- **Next levels (Supabase delivery).** `supabase/README.md` is the routine:
+- **Next levels (Supabase delivery).** Online levels live in
+  `online-levels/level-NN/` with a `publish.json` (unlock, minimum app
+  version, publish); the **Publish levels** workflow (`tools/publish_level.py`,
+  secret `SUPABASE_SECRET_KEY`) uploads and catalogues them on push.
+  `supabase/README.md` is the routine:
   `tools/pack_level.py` checks a level's folder and prints its catalogue
   row; the files go to the `game-assets` bucket. The app (`Online.kt`) reads
   the published rows with the publishable key (built in from the secrets
@@ -50,10 +60,15 @@ achievements, settings.  Campaign.kt: the rules.
   every file's size and sha256, then renames the folder into place. A
   changed level.json (its sha256 in the row) shows as Update. A level needs
   a world the game has: a new world needs a game update first.
-- **The hop.** `Hop.kt` (plain Kotlin): `HopPath.of(chart, diff)` makes the
-  path and its own chart for `Run`; `Hopper.step(now)` lands the tiles that
-  are due (before `Run.update`), judged by distance from the tile's middle.
-  `AutoSteer` is the debug autoplay. `HopTest` checks the paths.
+- **The hop.** `Hop.kt` (plain Kotlin): `HopPath.of(charts, diff)` makes the
+  path from a level's beat grid: a tile on every beat its Hard chart has a
+  note on (every difficulty lands on the audible beat), a lone quiet beat
+  kept, every other beat where the music drops away, slabs from holds ridden
+  for whole beats, and on Hard the chart's eighths. The difficulty's own
+  chart only steers it (Easy one column at a time, Normal two, Hard as far
+  as a thumb goes). `Hopper.step(now)` lands the tiles that are due (before
+  `Run.update`), judged by distance from the tile's middle. `AutoSteer` is
+  the debug autoplay. `HopTest` checks every heard beat is a landing.
 - **The worlds.** `tools/make_worlds.py` paints each world's four layers
   (sky, far, clouds, sides) on a 1080 x 2400 reference with the horizon at
   780; `WorldArt` loads them for the board and makes the menus' postcards.

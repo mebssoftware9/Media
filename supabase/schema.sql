@@ -9,7 +9,8 @@
 --       levels/level-NN/ (the files LevelMaker writes, as the app's own
 --       bundled levels have them). Public means a file can be fetched by its
 --       exact path; with no read policy on storage.objects, nobody can list
---       the bucket. Only the dashboard (the project's owner) can upload.
+--       the bucket. Only the dashboard (the project's owner) and the
+--       publishing workflow, with a secret key, can upload.
 --    2. public.levels, the catalogue: one row per level the game can
 --       download, with the sha256 of its level.json. The game reads the
 --       published rows with the publishable key; nobody can write from it.
@@ -65,3 +66,8 @@ create policy "Published levels are public" on public.levels
 grant usage on schema public to anon, authenticated;
 grant select on table public.levels to anon, authenticated;
 revoke insert, update, delete on table public.levels from anon, authenticated;
+
+-- The publishing workflow (tools/publish_level.py) writes rows with a secret
+-- key, which acts as service_role. Supabase grants it this already; stated
+-- here so the workflow works whatever the project's defaults.
+grant select, insert, update on table public.levels to service_role;

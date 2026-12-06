@@ -8,7 +8,7 @@ import kotlin.math.abs
 import kotlin.math.max
 
 /**
- * The hop, on every bundled level and difficulty: a tile on every beat the
+ * The hop, on every level (bundled and online) and difficulty: a tile on every beat the
  * music can be heard on, slabs ridden in whole beats, jumps a thumb can make,
  * and the orb played perfectly, standing still, and a little off.
  */
@@ -16,8 +16,7 @@ class HopTest {
     private val root = File(System.getProperty("levels.dir") ?: "../app/src/main/assets/levels")
 
     private fun each(f: (String, Difficulty, Map<Difficulty, Chart>, HopPath) -> Unit) {
-        for (folder in listOf("level-01", "level-02")) {
-            val dir = File(root, folder)
+        for ((folder, dir) in listOf("level-01" to File(root, "level-01"), "level-02" to File(root, "level-02"), "level-03" to File("../online-levels/level-03"))) {
             val level = LevelManifest.parse(File(dir, "level.json").readText())
             val charts = level.charts.mapValues { (_, file) -> ChartFile.parse(File(dir, file.path).readText(), level) }
             for (d in Difficulty.entries) f("$folder ${d.label}", d, charts, HopPath.of(charts, d))

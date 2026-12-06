@@ -12,7 +12,8 @@ The game reads the live rows, downloads a level's files once, checks every
 file against the level's `level.json`, and plays it offline after that.
 
 You do steps 1 to 3 once, in about 15 minutes. Step 4 is a practice run.
-Step 5 is what you do for each new level.
+Step 5 is what happens for each new level; step 6 lets GitHub publish them
+for you.
 
 ---
 
@@ -74,9 +75,10 @@ What the script sets up:
    - the **Project URL**, which looks like `https://abcdefghijklm.supabase.co`;
    - the **publishable key**, which starts with `sb_publishable_`. If the page
      shows only the older keys, use the one labelled **anon public**.
-3. **Never** use the **secret key** (`sb_secret_…`) or the **service_role**
-   key. Either one can rewrite or delete everything. They never go into the
-   app, into GitHub or into a chat.
+3. **Never** put the **secret key** (`sb_secret_…`) or the **service_role**
+   key in these two secrets. Either one can rewrite or delete everything.
+   They never go into the app, the code or a chat. The one place a secret
+   key may go is its own GitHub secret for the publishing workflow (step 6).
 4. On GitHub, open the repository's **Settings > Secrets and variables >
    Actions > New repository secret** and add two secrets:
    - name `SUPABASE_URL`, value: the Project URL;
@@ -109,7 +111,7 @@ It does let you rehearse step 5 once.
 
 ## 5. Each new level
 
-**You send me:**
+**You send me** (in the chat, like Level 03's song):
 
 - the song (a WAV master is best; a good MP3 is fine);
 - its level number, title and world (`deep-impact`, `void`, `overload`,
@@ -117,12 +119,11 @@ It does let you rehearse step 5 once.
 - the artist credit;
 - confirmation that you have the rights to use it in the game.
 
-**I send back:**
-
-- the charted level: Easy, Normal and Hard, tested the way Levels 01 and 02
-  are;
-- a `level-NN` folder, with all its files;
-- the SQL for it, from `tools/pack_level.py`.
+**I make the level:** Easy, Normal and Hard, tested the way Levels 01 to 03
+are, in `online-levels/level-NN/` with a `publish.json` saying how it
+unlocks. Once the publishing workflow is set up (step 6), pushing it
+publishes it; nothing else for you to do. Without it, you publish it by
+hand, as below.
 
 The SQL from `pack_level.py` looks like this, for Level 03 unlocking after
 Level 02:
@@ -134,7 +135,7 @@ python3 tools/pack_level.py path/to/level-03 --unlock complete:2
 That checks every file against `level.json` and prints the upload list and
 the SQL.
 
-**You publish it:**
+**Publishing by hand:**
 
 1. **Storage > game-assets > levels**: create the folder `level-NN` (for
    example `level-03`). Upload every file from the folder, with the names
@@ -171,7 +172,33 @@ New players stop seeing the level.
 - `stars:N:S`: earn S stars (1 to 3) in Level N.
 - `three_stars`: earn 3 stars in any level.
 
-## 6. Costs and limits
+## 6. Publishing from GitHub (one secret, once)
+
+With this, a level I push to `online-levels/` goes live by itself: the
+**Publish levels** workflow uploads its files, reads each one back, writes
+its catalogue row, then checks it the way a phone will. A level already
+online as it is in the repository is left alone.
+
+It needs a key that can write, kept only in GitHub's encrypted secrets:
+
+1. In Supabase, open **Project Settings > API Keys**. Under **Secret keys**,
+   add a new secret key, name it `github-publish`, and copy it
+   (`sb_secret_…`). A key of its own can be revoked without touching
+   anything else. (The `default` secret key works too.)
+2. On GitHub: **Settings > Secrets and variables > Actions > New repository
+   secret**, name `SUPABASE_SECRET_KEY`, value: that key. Save.
+3. Tell me "the publish key is in". Don't paste it into the chat; I never
+   need to see it.
+
+The workflow only runs for changes to `online-levels/` on this
+repository's own branches, and never prints the key. To stop it
+publishing, delete the secret, or revoke the key in Supabase.
+
+If the run says writing the catalogue was refused, run
+`supabase/schema.sql` again (step 2): it grants the catalogue to the
+secret key.
+
+## 7. Costs and limits
 
 A level is about 5 MB: a 3½-minute MP3 plus charts.
 
@@ -187,7 +214,7 @@ A level is about 5 MB: a 3½-minute MP3 plus charts.
 - **Pro plan:** move to it before a public launch. The usage page shows how
   close you are to each limit.
 
-## 7. What the game does
+## 8. What the game does
 
 - When the app starts and whenever the Levels screen opens (at most every
   ten minutes), it reads the published rows of the catalogue.

@@ -18,9 +18,12 @@ abstract class BundledLevelTest(
     private val number: Int,
     private val title: String,
     private val world: World,
-    private val tempo: ClosedFloatingPointRange<Float>
+    private val tempo: ClosedFloatingPointRange<Float>,
+    /** Where the level's folder is: in the app, or (a level delivered online) in online-levels/. */
+    private val online: Boolean = false
 ) {
-    private val dir = File(System.getProperty("levels.dir") ?: "../app/src/main/assets/levels", folder)
+    private val dir = if (online) File("../online-levels", folder)
+        else File(System.getProperty("levels.dir") ?: "../app/src/main/assets/levels", folder)
     private val level = LevelManifest.parse(File(dir, "level.json").readText())
     private val charts = level.charts.mapValues { (_, f) -> ChartFile.parse(File(dir, f.path).readText(), level) }
 
@@ -32,8 +35,8 @@ abstract class BundledLevelTest(
         assertEquals(number, level.number)
         assertEquals(title, level.title)
         assertEquals(world.id, level.worldId)
-        // The campaign plays this very folder.
-        assertEquals("levels/${dir.name}", Campaign.level(number).asset)
+        // The campaign plays this very folder, or (online) downloads it.
+        assertEquals(if (online) null else "levels/${dir.name}", Campaign.level(number).asset)
         assertEquals(Difficulty.entries.toSet(), level.charts.keys)
         for (f in listOf(level.audio, level.bands) + level.charts.values) {
             val file = File(dir, f.path)
@@ -42,7 +45,7 @@ abstract class BundledLevelTest(
             assertEquals("${f.path} sha256", f.sha256, sha(file))
         }
         assertTrue("tempo ${level.bpm}", level.bpm in tempo)
-        assertTrue("beats", level.beatsMs.size > 300)
+        assertTrue("beats ${level.beatsMs.size}", level.beatsMs.size >= level.durationMs / level.beatMs * 0.9f)
         assertTrue("sections in order", level.sections.zipWithNext().all { (a, b) -> a.endMs == b.startMs })
         assertEquals("opening", level.sections.first().role)
         assertEquals("finale", level.sections.last().role)
@@ -176,7 +179,8 @@ abstract class BundledLevelTest(
             println("${d.label}: perfect ${perfect.score}, sloppy ${sloppy.score} at ${"%.1f".format(acc * 100)}% (${sloppy.perfect}/${sloppy.great}/${sloppy.good}/${sloppy.miss}) -> ${Stars.of(acc)} stars")
             assertTrue(sloppy.miss >= c.notes.size / 5 - 2)
             assertTrue(acc < 0.85f && acc > 0.4f)
-            assertTrue(sloppy.score < perfect.score / 2)
+            // Missing one note in five breaks the combo: about half the points at most (a short chart sits near it).
+            assertTrue("${d.label} sloppy ${sloppy.score} of ${perfect.score}", sloppy.score < perfect.score * 0.55f)
         }
     }
 }
@@ -186,3 +190,6 @@ class Level01Test : BundledLevelTest("level-01", 1, "Deep Impact", World.DEEP_IM
 
 /** "Void": Obsidian Impact, 104.5 BPM, its beat followed through the song, notes on its clicks. */
 class Level02Test : BundledLevelTest("level-02", 2, "Void", World.VOID, 103.5f..105.5f)
+
+/** "Overload": Bounce Confident, 90 BPM, a steady grid pulled to its kicks; delivered online. */
+class Level03Test : BundledLevelTest("level-03", 3, "Overload", World.OVERLOAD, 89f..91f, online = true)

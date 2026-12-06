@@ -102,7 +102,7 @@ class LevelMaker {
          * a song whose low end swells in slowly after it.
          */
         val hit = env("LEVEL_HIT") ?: "low"
-        /** A tempo to look near, when the song is outside 107-150 BPM. */
+        /** A tempo to look near (within 4%), when the song is outside 107-150 BPM. */
         val bpm = env("LEVEL_BPM")?.toDouble()
         /** The beat the first bar starts on, when the song has a pickup bar. */
         val downbeat = env("LEVEL_DOWNBEAT")?.toInt()
@@ -220,9 +220,10 @@ class LevelMaker {
                         if (s > bestS) { bestS = s; bestP = p; bestPh = i }
                     }
                 }
-                // 107 to 150 BPM, coarse, then to a hundredth of a ms around the best.
-                var p = 400.0
-                while (p <= 560.0) { tryPeriod(p); p += 0.5 }
+                // 107 to 150 BPM (or within 4% of LEVEL_BPM), coarse, then to a hundredth of a ms around the best.
+                val (lo, hi) = meta.bpm?.let { 60000.0 / (it * 1.04) to 60000.0 / (it * 0.96) } ?: (400.0 to 560.0)
+                var p = lo
+                while (p <= hi) { tryPeriod(p); p += 0.5 }
                 val coarse = bestP
                 p = coarse - 1.0
                 while (p <= coarse + 1.0) { tryPeriod(p); p += 0.01 }

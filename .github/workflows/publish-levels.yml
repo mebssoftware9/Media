@@ -1,0 +1,41 @@
+# Puts the levels in online-levels/ on Supabase (tools/publish_level.py):
+# every level-NN folder with a publish.json is checked, uploaded to the
+# game-assets bucket, read back, and its catalogue row written; then read
+# again as the game reads it. A level already online as it is here is left
+# alone, so running it again changes nothing.
+#
+# Needs the SUPABASE_SECRET_KEY repository secret (a secret key, which can
+# write); without it, it publishes nothing and says so. The key stays in
+# GitHub's encrypted secrets: never in the app, the code or a chat. See
+# supabase/README.md, step 6.
+name: Publish levels
+
+on:
+  push:
+    branches: ["main", "claude/**"]
+    paths:
+      - "online-levels/**"
+      - "tools/publish_level.py"
+      - "tools/pack_level.py"
+      - ".github/workflows/publish-levels.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-levels
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish the online levels
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: python3 tools/publish_level.py
