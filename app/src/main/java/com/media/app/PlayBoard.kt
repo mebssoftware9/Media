@@ -487,8 +487,84 @@ class Board(
     private fun drawCentrepiece(ds: DrawScope, dx: Float) {
         when (world) {
             World.DEEP_IMPACT -> drawRecord(ds, dx)
+            World.MIRAGE -> drawSun(ds, dx)
+            World.REACTOR -> ds.clipRect(bottom = hy + dp(1f)) { drawReactor(this, dx) }
+            World.ECLIPSE -> ds.clipRect(bottom = hy + dp(1f)) { drawEclipse(this, dx) }
             else -> drawPortal(ds, dx)
         }
+    }
+
+    /** Mirage's: a low sun, solid above and slatted below, the slats drifting down into the dunes. */
+    private fun drawSun(ds: DrawScope, dx: Float): Unit = with(ds) {
+        val R = w * 0.30f
+        val cx = vx + dx
+        val cy = hy - R * 0.35f
+        val L = 0.45f + 0.55f * signal.reveal
+        glows.draw(this, cx, cy, R * 2f, R * 1.5f, look.glow.toArgbInt(), (0.3f + 0.3f * signal.low) * L)
+        val r = R * (1f + 0.03f * signal.beat)
+        val brush = Brush.verticalGradient(listOf(look.glow, look.tiles[1], look.tiles[0]), startY = cy - r, endY = cy + r)
+        clipRect(top = cy - r, bottom = cy) { drawCircle(brush, r, Offset(cx, cy), alpha = 0.95f * L) }
+        val n = 6
+        val step = r / n
+        val drift = (t * 0.35f) % 1f
+        for (i in -1 until n) {
+            val top = max(cy, cy + (i + drift) * step)
+            val bottom = min(cy + (i + 1 + drift) * step - step * (0.12f + 0.5f * max(0f, i + drift) / n), hy + dp(1f))
+            if (bottom > top) clipRect(top = top, bottom = bottom) { drawCircle(brush, r, Offset(cx, cy), alpha = 0.95f * L) }
+        }
+    }
+
+    /** Reactor's: a hexagonal core in three turning rings, a spark running round each, beating with the song. */
+    private fun drawReactor(ds: DrawScope, dx: Float): Unit = with(ds) {
+        val R = w * 0.30f
+        val cx = vx + dx
+        val cy = hy - R * 0.55f
+        val L = 0.45f + 0.55f * signal.reveal
+        glows.draw(this, cx, cy, R * 1.7f, R * 1.4f, look.glow.toArgbInt(), (0.28f + 0.3f * signal.low) * L)
+        for (k in 0 until 3) {
+            rotate(k * 60f + t * (10f + 6f * k), Offset(cx, cy)) {
+                drawOval(lerp(look.tiles[0], look.tiles[1], k / 2f).copy(alpha = (0.5f + 0.35f * signal.mid) * L),
+                    Offset(cx - R, cy - R * 0.3f), Size(R * 2f, R * 0.6f), style = Stroke(dp(2.6f)))
+                val a = t * (1.6f + 0.5f * k)
+                drawCircle(Color.White.copy(alpha = 0.8f * L), dp(3f), Offset(cx + cos(a) * R, cy + sin(a) * R * 0.3f))
+            }
+        }
+        val hr = R * (0.30f + 0.05f * signal.beat)
+        path.reset()
+        for (i in 0..6) {
+            val a = t * 0.4f + i * PI.toFloat() / 3f
+            if (i == 0) path.moveTo(cx + cos(a) * hr, cy + sin(a) * hr) else path.lineTo(cx + cos(a) * hr, cy + sin(a) * hr)
+        }
+        drawPath(path, look.tiles[0].copy(alpha = 0.18f * L))
+        drawPath(path, look.tiles[0].copy(alpha = 0.9f * L), style = Stroke(dp(2.8f)))
+        glows.draw(this, cx, cy, R * 0.45f, R * 0.45f, Color.White.toArgbInt(), (0.3f + 0.5f * signal.beat) * L)
+        drawCircle(look.accent.copy(alpha = (0.6f + 0.4f * signal.beat) * L), R * 0.08f, Offset(cx, cy))
+    }
+
+    /** Eclipse's: a black sun, its corona the song: the bass below, the highs on top. */
+    private fun drawEclipse(ds: DrawScope, dx: Float): Unit = with(ds) {
+        val R = w * 0.22f
+        val cx = vx + dx
+        val cy = hy - R * 1.1f
+        val L = 0.45f + 0.55f * signal.reveal
+        glows.draw(this, cx, cy, R * 3.2f, R * 2.6f, look.glow.toArgbInt(), (0.25f + 0.3f * signal.low) * L)
+        glows.draw(this, cx, cy, R * 1.7f, R * 1.7f, look.accent.toArgbInt(), (0.45f + 0.35f * signal.beat) * L)
+        val n = if (rich) 72 else 36
+        for (i in 0 until n) {
+            val a = 2f * PI.toFloat() * i / n + t * 0.06f
+            val u = (1f + sin(a)) / 2f                       // 0 at the top, 1 at the bottom
+            val lv = (signal.low * u + signal.mid * (1f - abs(u - 0.5f) * 2f) + signal.high * (1f - u)) * (0.7f + 0.3f * sin(t * 3f + i))
+            val len = R * (0.06f + 0.5f * lv)
+            val c0 = Offset(cx + cos(a) * R * 1.04f, cy + sin(a) * R * 1.04f)
+            val c1 = Offset(cx + cos(a) * (R * 1.04f + len), cy + sin(a) * (R * 1.04f + len))
+            drawLine(lerp(look.glow, look.accent, lv).copy(alpha = 0.7f * L), c0, c1, dp(2.2f), StrokeCap.Round)
+        }
+        drawCircle(Color(0xFF020208), R, Offset(cx, cy), alpha = 0.97f)
+        drawCircle(look.accent.copy(alpha = (0.7f + 0.3f * signal.beat) * L), R, Offset(cx, cy), style = Stroke(dp(2.5f)))
+        // The diamond ring: one bead of light breaking past the rim.
+        val b = Offset(cx + cos(-0.7f) * R, cy + sin(-0.7f) * R)
+        glows.draw(this, b.x, b.y, R * 0.35f, R * 0.35f, Color.White.toArgbInt(), (0.6f + 0.3f * signal.beat) * L)
+        drawCircle(Color.White.copy(alpha = 0.9f * L), dp(3.5f), b)
     }
 
     /** Deep Impact's: a giant record turning on the horizon, the song's levels around its rim. */

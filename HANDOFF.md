@@ -144,10 +144,13 @@ achievements, settings.  Campaign.kt: the rules.
 - **The worlds.** `tools/make_worlds.py` paints each world's four layers
   (sky, far, clouds, sides) on a 1080 x 2400 reference with the horizon at
   780; `WorldArt` loads them for the board and makes the menus' postcards.
-  A world is also a `World` entry (Campaign.kt), a `HopLook` (PlayBoard.kt),
-  a centrepiece in `Arena.draw` and a name in `tools/pack_level.py`. Mirage
-  has dunes and a slatted sun, Reactor a core in turning rings, Eclipse a
-  black sun whose corona is the song's bands. A new world needs a game
+  A world is also a `World` entry (Campaign.kt), a `HopLook` and a
+  centrepiece on the horizon (`Board.drawCentrepiece`, PlayBoard.kt: the
+  portal unless it has its own) and a name in `tools/pack_level.py`. Deep
+  Impact has a record, Mirage dunes and a slatted sun, Reactor a core in
+  turning rings, Eclipse a black sun whose corona is the song. The `Arena`
+  class (Arena.kt) is the old lane game's and is not drawn any more; the
+  board uses that file's `ArenaSignal`, `Glows` and `lerp`. A new world needs a game
   update before a level in it is published: give that level the new
   version's `minimum_client_version`.
 - **Timing.** Song time comes from `GameAudio`: the frame clock between
