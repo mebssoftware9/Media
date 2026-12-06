@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- The online levels: the catalogue and the level files (Online.kt). -->
+    <!-- The online levels (Online.kt) and the rewarded ads (Ads.kt). -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
@@ -13,6 +13,11 @@
         android:appCategory="game"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.Media.Splash">
+
+        <!-- AdMob (Ads.kt): the app's AdMob ID, from the build (test ID unless a release is given the real one). -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="${admobAppId}" />
 
         <activity
             android:name=".MainActivity"

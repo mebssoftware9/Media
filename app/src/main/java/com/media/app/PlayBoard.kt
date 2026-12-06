@@ -225,6 +225,11 @@ class Board(
     var onCue: ((Cue) -> Unit)? = null
     private var lastCount = 0
     private var fullComboCued = false
+    /** A lost run taken up again: the level's opening (its title, its count-in) is not played again. */
+    private var resumed = false
+    /** The song time the player has the orb again after a lost run, its count-in on the beats before; NaN when none is due. */
+    private var resumeAt = Float.NaN
+    private var lastResumeCount = -9
     private val lastNoteMs = pads.lastOrNull()?.timeMs ?: 0f
 
     private val firstBeat = beats.firstOrNull() ?: 0f
@@ -247,6 +252,27 @@ class Board(
         proj(hopper.x, 0f)
         sparks(px, py, if (j == Judgement.PERFECT) 14 else 8, col)
         signal.hit = 1f
+    }
+
+    /** The run is lost: the world shakes as the orb drops through the path. */
+    fun fell() {
+        popJ = null
+        shake = if (calm) 0.25f else 0.7f
+    }
+
+    /**
+     * A lost run taken up again (Run.rewind, Hopper.resumeAt): what was
+     * flying about is gone, and a count-in runs on the beats before
+     * [handBackMs], when the player has the orb again.
+     */
+    fun rewound(handBackMs: Float) {
+        resumed = true
+        resumeAt = handBackMs
+        lastResumeCount = -9
+        popJ = null; popAge = 9f
+        milestone = -1; milestoneAge = 9f
+        landAge = 9f; shake = 0f
+        ringAge.fill(9f); sAge.fill(9f); trT.fill(Float.NaN)
     }
 
     /** A judgement from the run: the word for it, and the combo's milestones. */
@@ -337,7 +363,14 @@ class Board(
         }
         // The count-in's sounds, on the beat: 3, 2, 1, GO. A little early,
         // for the time a sound takes to come out of the speaker.
-        if (now > countStartMs - beat && now < firstBeat + beat) {
+        val rc = resumeAt
+        if (!rc.isNaN()) {
+            val c = floor((now + COUNT_SOUND_LEAD_MS - (rc - 3f * beat)) / beat).toInt()
+            if (c != lastResumeCount && c in 0..3) onCue?.invoke(if (c == 3) Cue.GO else Cue.COUNT)
+            lastResumeCount = c
+            if (now > rc + beat) resumeAt = Float.NaN
+        }
+        if (!resumed && now > countStartMs - beat && now < firstBeat + beat) {
             val c = floor((now + COUNT_SOUND_LEAD_MS - countStartMs) / beat).toInt()
             if (c != lastCount && c in 1..4) onCue?.invoke(if (c == 4) Cue.GO else Cue.COUNT)
             lastCount = c
@@ -375,7 +408,7 @@ class Board(
     // ------------------------------------------------------------ draw --
 
     fun draw(ds: DrawScope, now: Float): Unit = with(ds) {
-        val open = opened(now)
+        val open = if (resumed) 1f else opened(now)
         val sh = shake * shake * dp(7f)
         val shx = if (sh > 0.1f) sin(t * 63f) * sh else 0f
         val shy = if (sh > 0.1f) cos(t * 51f) * sh else 0f
@@ -392,6 +425,9 @@ class Board(
             drawRoad(this, now, (0.25f + 0.75f * open))
         }
         drawSparks(this)
+        // The run lost: the world goes dark red as the orb drops away.
+        val fell = hopper.fellAt
+        if (!fell.isNaN() && now >= fell) drawRect(Color(0xFF3A0618), alpha = 0.55f * ((now - fell) / 700f).coerceIn(0f, 1f))
         drawWords(this, now)
     }
 
@@ -883,8 +919,19 @@ class Board(
             val y = planeY - unit * 1.75f - popAge * dp(16f)
             label(j.label.uppercase() + if (j == Judgement.PERFECT) "!" else "", popStyle.copy(fontSize = (24f * scale).sp), px, y, Ink.judgement(j), a, glow = j == Judgement.PERFECT)
         }
+        // Taking a lost run up again: 3, 2, 1 on the beats before the player has the orb, GO as they do.
+        val rc = resumeAt
+        if (!rc.isNaN() && now > rc - 3f * beat && now < rc + beat * 0.8f) {
+            val x = (now - (rc - 3f * beat)) / beat
+            val k = floor(x).toInt()
+            val inBeat = x - k
+            val text = when (k) { 0 -> "3"; 1 -> "2"; 2 -> "1"; 3 -> "GO!"; else -> "" }
+            if (text.isNotEmpty()) {
+                label(text, countStyle.copy(fontSize = ((if (k == 3) 84f else 96f) * (1.2f - 0.2f * inBeat)).sp), vx, mid, if (k == 3) Ink.Gold else Color.White, (1f - inBeat).coerceIn(0f, 1f), glow = true)
+            }
+        }
         // The count-in, on the song's beat.
-        if (now < firstBeat + beat * 0.8f && now > countStartMs - beat) {
+        if (!resumed && now < firstBeat + beat * 0.8f && now > countStartMs - beat) {
             val k = floor((now - countStartMs) / beat).toInt()
             val inBeat = ((now - countStartMs) / beat) - floor((now - countStartMs) / beat)
             val text = when (k) { 1 -> "3"; 2 -> "2"; 3 -> "1"; 4 -> "GO!"; else -> "" }
@@ -894,7 +941,7 @@ class Board(
             }
         }
         // The level's title, coming out of the dark.
-        if (now < countStartMs + beat) {
+        if (!resumed && now < countStartMs + beat) {
             val a = ((now - openFrom) / 500f).coerceIn(0f, 1f) * (1f - ((now - countStartMs) / beat).coerceIn(0f, 1f))
             label("LEVEL %02d".format(level.number), labelStyle, vx, mid - dp(34f), look.accent, a)
             label(level.title.uppercase(), bigStyle, vx, mid, Color.White, a, glow = true)

@@ -191,6 +191,35 @@ class HopTest {
     }
 
     @Test
+    fun aLostRunOffersTheTilesItReached() = each { name, d, _, path ->
+        val pads = path.pads
+        val run = Run(path.chart, d)
+        val hop = Hopper(path, run, d)
+        var t = pads.first().timeMs - 2000f
+        // Perfect to tile 80, then steered away from every tile until lost.
+        while (!run.lost) {
+            hop.place(if (hop.lastAt(t) < 80) hop.ideal(t) else if (hop.ideal(t) > 0f) -Hopper.LIMIT else Hopper.LIMIT)
+            hop.step(t); run.update(t)
+            t += 1000f / 60f
+        }
+        hop.fall(run.lostAtMs)
+        val judged = run.judged
+        hop.step(run.lostAtMs + 5000f)
+        assertEquals("$name: nothing lands once the orb has fallen", judged, run.judged)
+        val points = hop.takeUpPoints(run.lostAtMs)
+        assertTrue("$name: somewhere to take it up", points.isNotEmpty())
+        for (k in points.indices) {
+            assertTrue("$name: ${points[k]} resumable", hop.resumable(points[k]))
+            assertTrue("$name: ${points[k]} reached", pads[points[k]].timeMs <= run.lostAtMs)
+            if (k > 0) assertTrue("$name: in order", points[k] > points[k - 1])
+        }
+        val first = hop.takeUpDefault(points, run.lostAtMs)
+        val back = run.lostAtMs - Hopper.TAKE_UP_BACK_MS
+        assertTrue("$name: offered first some seconds before the fall", pads[first].timeMs <= back)
+        assertTrue("$name: and no further back than that", points.none { it > first && pads[it].timeMs <= back })
+    }
+
+    @Test
     fun aLittleOffIsGreatNotPerfect() = each { name, d, _, path ->
         val rnd = java.util.Random(3)
         var off = 0f

@@ -63,6 +63,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { Online.refresh(applicationContext) }
         Sfx.apply(Progress.get(this).settings)
         launch = DebugLaunch.from(intent)
+        // Rewarded ads: the consent form where one is needed, then the first ad.
+        Ads.start(this)
         setContent {
             LightIcons()
             GameTheme {
@@ -91,9 +93,10 @@ private fun LightIcons() {
 /**
  * Debug builds only: the emulator workflow's way in. Extras: "screen"
  * (home, levels, level, hub, settings, calibrate, play), "level" (1),
- * "diff" (easy, normal, hard), "autoplay", "pauseAt" (song ms).
+ * "diff" (easy, normal, hard), "autoplay", "pauseAt" (song ms), "loseAt"
+ * (song ms: autoplay misses every tile from then until the run is lost).
  */
-class DebugLaunch(val screen: String, val level: Int, val diff: Difficulty?, val autoplay: Boolean, val pauseAt: Float, val stamp: Long) {
+class DebugLaunch(val screen: String, val level: Int, val diff: Difficulty?, val autoplay: Boolean, val pauseAt: Float, val loseAt: Float, val stamp: Long) {
     companion object {
         fun from(i: Intent?): DebugLaunch? {
             if (!BuildConfig.DEBUG || i == null) return null
@@ -103,6 +106,7 @@ class DebugLaunch(val screen: String, val level: Int, val diff: Difficulty?, val
                 i.getStringExtra("diff")?.let { d -> Difficulty.entries.firstOrNull { it.name.equals(d, true) } },
                 i.getBooleanExtra("autoplay", false),
                 i.getFloatExtra("pauseAt", Float.NaN),
+                i.getFloatExtra("loseAt", Float.NaN),
                 System.nanoTime()
             )
         }
@@ -112,7 +116,7 @@ class DebugLaunch(val screen: String, val level: Int, val diff: Difficulty?, val
 private sealed interface Screen {
     class Tabbed(val tab: Tab) : Screen
     class Level(val level: CampaignLevel) : Screen
-    class Play(val level: CampaignLevel, val diff: Difficulty, val n: Int, val autoplay: Boolean = false, val pauseAt: Float = Float.NaN) : Screen
+    class Play(val level: CampaignLevel, val diff: Difficulty, val n: Int, val autoplay: Boolean = false, val pauseAt: Float = Float.NaN, val loseAt: Float = Float.NaN) : Screen
     class Results(val outcome: Outcome) : Screen
     data object Calibrate : Screen
 }
@@ -134,7 +138,7 @@ private fun GameApp(launch: DebugLaunch?) {
             "settings" -> Screen.Tabbed(Tab.SETTINGS)
             "calibrate" -> Screen.Calibrate
             "level" -> Screen.Level(l)
-            "play" -> { plays++; progress.played(l.number); Screen.Play(l, launch.diff ?: progress.settings.difficulty, plays, launch.autoplay, launch.pauseAt) }
+            "play" -> { plays++; progress.played(l.number); Screen.Play(l, launch.diff ?: progress.settings.difficulty, plays, launch.autoplay, launch.pauseAt, launch.loseAt) }
             else -> Screen.Tabbed(Tab.HOME)
         }
     }
@@ -173,7 +177,7 @@ private fun GameApp(launch: DebugLaunch?) {
                 level = s.level, diff = s.diff,
                 onFinish = { screen = Screen.Results(it) },
                 onQuit = { screen = Screen.Level(s.level) },
-                autoplay = s.autoplay, pauseAtMs = s.pauseAt
+                autoplay = s.autoplay, pauseAtMs = s.pauseAt, loseAtMs = s.loseAt
             )
         }
         is Screen.Results -> {

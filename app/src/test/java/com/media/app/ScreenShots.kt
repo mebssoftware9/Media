@@ -102,11 +102,12 @@ class ScreenShots {
     }
 
     @Composable
-    private fun BoardAt(l: LoadedLevel, d: Difficulty, hop: Hopper, at: Float, hud: Boolean = true) {
+    private fun BoardAt(l: LoadedLevel, d: Difficulty, hop: Hopper, at: Float, hud: Boolean = true, handBack: Float = Float.NaN) {
         val density = LocalDensity.current
         val measurer = rememberTextMeasurer()
         val art = remember(l) { WorldArt.load(context, World.of(l.manifest.worldId)) }
         val board = Board(l.manifest, hop, l.bands, GameSettings(), d, density.density, measurer, showHowTo = at < 0f, art = art)
+        if (!handBack.isNaN()) board.rewound(handBack)
         Box(Modifier.fillMaxSize()) {
             Canvas(Modifier.fillMaxSize()) {
                 val top = 24.dp.toPx(); val bottom = 24.dp.toPx()
@@ -165,6 +166,50 @@ class ScreenShots {
                 PauseCard(l, Difficulty.NORMAL, hop.run, 71000f, hop.path.chart, {}, {}, {})
             }
         }
+    }
+
+    /** Level 01 on Normal played clean to 70 s, then every tile missed until the run is lost. */
+    private fun lost(l: LoadedLevel, d: Difficulty): Hopper {
+        val path = HopPath.of(l.charts, d)
+        val hop = Hopper(path, Run(path.chart, d), d)
+        var t = -4000f
+        while (!hop.run.lost && t < l.manifest.durationMs) {
+            hop.place(if (t < 70000f) hop.ideal(t) else if (hop.ideal(t) > 0f) -Hopper.LIMIT else Hopper.LIMIT)
+            hop.step(t)
+            hop.run.update(t)
+            t += 8f
+        }
+        hop.fall(hop.run.lostAtMs)
+        return hop
+    }
+
+    @Test fun lose() {
+        val l = level()
+        val d = Difficulty.NORMAL
+        val hop = lost(l, d)
+        val lostAt = hop.run.lostAtMs
+        val points = hop.takeUpPoints(lostAt)
+        val times = FloatArray(points.size) { hop.pads[points[it]].timeMs }
+        shot("09b-lose") {
+            Box(Modifier.fillMaxSize()) {
+                BoardAt(l, d, hop, lostAt + 1400f)
+                LoseCard(l, d, lostAt, times, points.indexOf(hop.takeUpDefault(points, lostAt)), {}, {}, {})
+            }
+        }
+    }
+
+    /** The run taken up again: carried in along the tiles, the count on the beats before the player has it. */
+    @Test fun takeUp() {
+        val l = level()
+        val d = Difficulty.NORMAL
+        val hop = lost(l, d)
+        val r = hop.takeUpDefault(hop.takeUpPoints(hop.run.lostAtMs), hop.run.lostAtMs)
+        val handBack = hop.pads[r - 1].timeMs
+        hop.run.rewind(hop.pads[r].timeMs)
+        hop.resumeAt(r)
+        val at = handBack - 1.4f * l.manifest.beatMs
+        hop.step(at)
+        shot("09c-take-up") { BoardAt(l, d, hop, at, handBack = handBack) }
     }
 
     @Test fun finale() {

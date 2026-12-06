@@ -30,9 +30,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -88,7 +90,8 @@ import kotlin.math.max
 //  while the count runs on the song's beat), PLAYING (a finger dragged
 //  anywhere steers the orb from tile to tile), PAUSED, the finale's impact,
 //  then RESULTS. Leaving the app or an interruption pauses; Back pauses and,
-//  paused, quits.
+//  paused, quits. Missed tiles drain the run's life: at none the orb falls
+//  and the run is LOST (LoseScreen.kt), to be taken up again after an ad.
 // ============================================================================
 
 /** A finished run, for the results. */
@@ -115,7 +118,9 @@ fun PlayScreen(
     /** Debug builds only: the game plays itself, for the emulator's screenshots. */
     autoplay: Boolean = false,
     /** Debug builds only: pause by itself at this song time, ms. */
-    pauseAtMs: Float = Float.NaN
+    pauseAtMs: Float = Float.NaN,
+    /** Debug builds only: autoplay steers away from every tile from this song time, ms, until the run is lost. */
+    loseAtMs: Float = Float.NaN
 ) {
     val context = LocalContext.current
     val audio = remember { GameAudio(context) }
@@ -152,7 +157,7 @@ fun PlayScreen(
         Preparing(level, diff, failed, onQuit)
     } else {
         key(attempt) {
-            BoardView(l, art, diff, audio, onFinish, onQuit, onRestart = { attempt++ }, autoplay = autoplay, pauseAtMs = pauseAtMs)
+            BoardView(l, art, diff, audio, onFinish, onQuit, onRestart = { attempt++ }, autoplay = autoplay, pauseAtMs = pauseAtMs, loseAtMs = loseAtMs)
         }
     }
 }
@@ -189,7 +194,8 @@ private fun BoardView(
     onQuit: () -> Unit,
     onRestart: () -> Unit,
     autoplay: Boolean,
-    pauseAtMs: Float
+    pauseAtMs: Float,
+    loseAtMs: Float
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -211,6 +217,8 @@ private fun BoardView(
     var countdown by remember { mutableIntStateOf(0) }
     var finished by remember { mutableStateOf(false) }
     var autoPaused by remember { mutableStateOf(false) }
+    /** The run was lost and the orb has fallen away: the lose screen is up. */
+    var lostShown by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val offset = settings.offsetMs.toDouble()
     // The bars stay: hiding them makes Android lay its "Viewing full screen"
@@ -244,14 +252,14 @@ private fun BoardView(
     fun nowSong() = (audio.songMsAt(android.os.SystemClock.uptimeMillis()) - offset).toFloat()
 
     fun pauseNow() {
-        if (finished || paused) return
+        if (finished || paused || run.lost) return
         audio.pause()
         paused = true
         countdown = 0
     }
 
     fun finish() {
-        if (finished) return
+        if (finished || run.lost) return
         finished = true
         audio.pause()
         run.finish()
@@ -261,6 +269,34 @@ private fun BoardView(
         onFinish(Outcome(level, diff, run, reward))
     }
 
+    /** The run is lost: the orb drops through the path as the song fades. */
+    fun lose() {
+        hopper.fall(run.lostAtMs)
+        board.fell()
+        Sfx.play(Sound.FALL)
+        if (settings.haptics) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        Log.i("Hopsody", "lost: ${level.campaign.title}, at ${run.lostAtMs.toInt()} ms, score ${run.score}")
+    }
+
+    /**
+     * Takes the lost run up again at take-up point [r] (Hopper.takeUpPoints):
+     * the score and combo it had there, the orb carried in along the tiles
+     * before it, the song from a few beats before the player has it again.
+     */
+    fun takeUp(r: Int) {
+        val handBack = path.pads[r - 1].timeMs
+        run.rewind(path.pads[r].timeMs)
+        hopper.resumeAt(r)
+        board.rewound(handBack)
+        duck[0] = 0f
+        Log.i("Hopsody", "taken up: tile $r, ${handBack.toInt()} ms, continue ${run.continues}")
+        val from = handBack + offset - max(4.0 * level.manifest.beatMs, 1800.0)
+        scope.launch {
+            withFrameNanos { ns -> audio.start(from, ns / 1_000_000L) }
+            lostShown = false
+        }
+    }
+
     // The count-in: from the world drawing into view, four beats before the first beat.
     LaunchedEffect(Unit) {
         val first = chart.notes.firstOrNull()?.timeMs ?: 0f
@@ -268,8 +304,8 @@ private fun BoardView(
         withFrameNanos { ns -> audio.start(-lead, ns / 1_000_000L) }
     }
 
-    LaunchedEffect(paused, finished) {
-        if (paused || finished) return@LaunchedEffect
+    LaunchedEffect(paused, finished, lostShown) {
+        if (paused || finished || lostShown) return@LaunchedEffect
         var last = 0L
         while (true) {
             withFrameNanos { ns ->
@@ -279,9 +315,13 @@ private fun BoardView(
                 audio.frame(nowUp)
                 val judgeNow = (audio.songMsAt(nowUp) - offset).toFloat()
                 val showNow = (audio.songMsAt(nowUp + VISUAL_LEAD_MS) - offset).toFloat()
-                if (autoplay) auto.play(judgeNow)
-                hopper.step(judgeNow)
-                run.update(judgeNow)
+                if (!run.lost) {
+                    if (autoplay && !loseAtMs.isNaN() && judgeNow >= loseAtMs && run.continues == 0) steerAway(hopper, judgeNow)
+                    else if (autoplay) auto.play(judgeNow)
+                    hopper.step(judgeNow)
+                    run.update(judgeNow)
+                    if (run.lost) lose()
+                }
                 board.step(dt, showNow, audio.state == GameAudio.State.PLAYING)
                 tick = ns
                 duck[0] = max(0f, duck[0] - dt / 0.35f)
@@ -289,7 +329,10 @@ private fun BoardView(
                 val fade = if (judgeNow > end + 1200f) 1f - (judgeNow - end - 1200f) / 1400f else 1f
                 // The finale's impact punches through: the song steps back under it.
                 val impactDuck = if (board.impactAt.isNaN()) 1f else 0.6f
-                audio.setVolume(MUSIC_LEVEL * impactDuck * fade * (1f - 0.4f * duck[0]))
+                // Lost: the song falls away with the orb.
+                val falling = if (run.lost) (1f - (judgeNow - run.lostAtMs) / 900f).coerceIn(0f, 1f) else 1f
+                audio.setVolume(MUSIC_LEVEL * impactDuck * fade * falling * (1f - 0.4f * duck[0]))
+                if (run.lost && judgeNow - run.lostAtMs > 1400f) { audio.pause(); lostShown = true }
                 if (audio.interrupted) pauseNow()
                 if (!pauseAtMs.isNaN() && !autoPaused && judgeNow >= pauseAtMs) { autoPaused = true; pauseNow() }
                 val impact = board.impactAt
@@ -304,7 +347,7 @@ private fun BoardView(
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
-    BackHandler(enabled = !finished) { if (paused) onQuit() else pauseNow() }
+    BackHandler(enabled = !finished) { if (paused || run.lost) onQuit() else pauseNow() }
     DisposableEffect(view) {
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
@@ -331,7 +374,7 @@ private fun BoardView(
                                         val dx = c.position.x - lastX
                                         lastX = c.position.x
                                         // At the move's own time: a landing before it is judged where the orb was.
-                                        if (!paused && !finished && !autoplay) hopper.steer(dx / board.unit * STEER, (audio.songMsAt(c.uptimeMillis) - offset).toFloat())
+                                        if (!paused && !finished && !autoplay && !run.lost) hopper.steer(dx / board.unit * STEER, (audio.songMsAt(c.uptimeMillis) - offset).toFloat())
                                     } else {
                                         val other = ev.changes.firstOrNull { it.pressed && it.id.value != id }
                                         id = other?.id?.value ?: -1L
@@ -358,6 +401,17 @@ private fun BoardView(
                 onQuit = onQuit
             )
         }
+        if (lostShown) {
+            val points = remember(run.continues) { hopper.takeUpPoints(run.lostAtMs) }
+            val times = remember(points) { FloatArray(points.size) { path.pads[points[it]].timeMs } }
+            LoseCard(
+                level, diff, run.lostAtMs, times,
+                initial = points.indexOf(hopper.takeUpDefault(points, run.lostAtMs)),
+                onTryAgain = { takeUp(points[it]) },
+                onRestart = { audio.pause(); onRestart() },
+                onQuit = onQuit
+            )
+        }
         if (countdown > 0) {
             Text(countdown.toString(), style = Type.Display.copy(fontSize = 96.sp, color = Color.White), modifier = Modifier.align(Alignment.Center))
             LaunchedEffect(countdown) {
@@ -373,6 +427,11 @@ private fun BoardView(
             }
         }
     }
+}
+
+/** Debug: the orb kept away from every tile, so the run is lost in a few seconds. */
+private fun steerAway(hopper: Hopper, now: Float) {
+    hopper.place(if (hopper.ideal(now) > 0f) -Hopper.LIMIT else Hopper.LIMIT)
 }
 
 /** Over the run: pause and the score on the left, the stars being earned in the middle, the combo on the right. */
@@ -394,6 +453,8 @@ internal fun Hud(level: LoadedLevel, diff: Difficulty, run: Run, chart: Chart, t
         Column(Modifier.widthIn(min = 76.dp)) {
             Text("SCORE", style = Type.Label.copy(color = Color.White.copy(alpha = 0.9f), fontSize = 10.sp, shadow = shadow))
             Text(scoreText(run.score), style = Type.NumberBig.copy(fontSize = 22.sp, color = Color.White, shadow = shadow), maxLines = 1)
+            Spacer(Modifier.height(3.dp))
+            LifeBar(run.life, now, Modifier.width(76.dp))
         }
         Spacer(Modifier.width(10.dp))
         StarBar(run.earned, now / total, Modifier.weight(1f))
@@ -409,6 +470,29 @@ internal fun Hud(level: LoadedLevel, diff: Difficulty, run: Run, chart: Chart, t
                     maxLines = 1
                 )
             }
+        }
+    }
+}
+
+/** The run's life: a heart and a bar, green to red as it drains, beating when it is low. */
+@Composable
+private fun LifeBar(life: Float, now: Float, modifier: Modifier = Modifier) {
+    val low = life < 0.35f
+    val beat = if (low) 0.55f + 0.45f * kotlin.math.abs(kotlin.math.sin(now / 160f)) else 1f
+    val col = when {
+        life > 0.6f -> Ink.Good
+        life > 0.35f -> Ink.Gold
+        else -> Ink.Bad
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.Favorite, contentDescription = "Life", tint = col.copy(alpha = beat), modifier = Modifier.size(12.dp))
+        Spacer(Modifier.width(4.dp))
+        Canvas(Modifier.weight(1f).height(5.dp)) {
+            val r = size.height / 2f
+            drawRoundRect(Color(0x99100828), Offset.Zero, size, CornerRadius(r))
+            val f = life.coerceIn(0f, 1f)
+            if (f > 0.01f) drawRoundRect(col.copy(alpha = beat), Offset.Zero, Size(max(size.height, size.width * f), size.height), CornerRadius(r))
+            drawRoundRect(Color.White.copy(alpha = 0.35f), Offset.Zero, size, CornerRadius(r), style = Stroke(1f))
         }
     }
 }

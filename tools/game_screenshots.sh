@@ -208,6 +208,21 @@ wait_log "ready:" "$READY" 90 || echo "::warning::Level 01 (Hard) did not load"
 sleep 50
 shot 22-pause
 
+echo "== a lost run: the lose screen, then Try again (a rewarded test ad, or free if none loads)"
+alive "a lost run"
+READY=$(logcount "ready:")
+LOST=$(logcount "lost:")
+start --es screen play --ei level 1 --es diff normal --ez autoplay true --ef loseAt 30000
+wait_log "ready:" "$READY" 90 || echo "::warning::Level 01 (lose) did not load"
+wait_log "lost:" "$LOST" 90 || echo "::warning::the run was not lost"
+sleep 3
+shot 22b-lose
+tap "Try again" || echo "::warning::no Try again on the lose screen"
+sleep 7
+shot 22c-try-again
+TAKEN=$(logcount "taken up:")
+[ "$TAKEN" -gt 0 ] && { sleep 1; shot 22d-taken-up fast; } || echo "The ad is up (the run goes on once it is watched)"
+
 echo "== home after the run"
 alive "home after the run"
 start

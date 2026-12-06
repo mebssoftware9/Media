@@ -90,6 +90,27 @@ achievements, settings.  Campaign.kt: the rules.
   as a thumb goes). `Hopper.step(now)` lands the tiles that are due (before
   `Run.update`), judged by distance from the tile's middle. `AutoSteer` is
   the debug autoplay. `HopTest` checks every heard beat is a landing.
+- **Losing, and taking a run up again.** `Run` keeps a life (1 full): a
+  missed tile drains `Run.drain(diff)` (Easy 0.12, Normal 0.16, Hard 0.2),
+  landings refill it a little. At none the run is lost (`lostAtMs`), the orb
+  falls (`Hopper.fall`), the song fades and the lose screen comes up
+  (`LoseScreen.kt`): a timeline of the song with a handle snapped to the
+  tiles a run can be taken up at (`Hopper.takeUpPoints`, first offered 5 s
+  before the fall). Try again shows a rewarded ad, then `Run.rewind` brings
+  back the score and combo the run had at that tile, `Hopper.resumeAt`
+  carries the orb in, and the song starts four beats before the player has
+  it again, with a 3-2-1-GO count (`Board.rewound`). Restart and Quit are
+  free. The tiles land silently: the per-tile sounds fought the songs.
+- **Ads.** `Ads.kt`: Google's consent form (UMP 4.0.0) at launch where the
+  law asks for one, then the Mobile Ads SDK (play-services-ads 25.5.0) and
+  one rewarded ad kept loaded. No ad to show (offline, no fill, no consent
+  yet): Try again is free after up to 5 s. Settings > About shows Privacy
+  choices when the consent form wants a way back. The IDs are in
+  `app/build.gradle.kts`: the app's own (`ADMOB_APP`, `ADMOB_REWARDED`, the
+  Try again unit) for a release, Google's test IDs for a debug build, which
+  must never show live ads. `-PADMOB_APP_ID` / `-PADMOB_REWARDED_ID` (or the
+  environment) override them. No Play Billing, ever: the Release workflow
+  fails if it appears.
 - **The worlds.** `tools/make_worlds.py` paints each world's four layers
   (sky, far, clouds, sides) on a 1080 x 2400 reference with the horizon at
   780; `WorldArt` loads them for the board and makes the menus' postcards.
@@ -106,10 +127,11 @@ achievements, settings.  Campaign.kt: the rules.
   Android imports in them.
 - **Debug launches.** A debug build takes `--es screen home|levels|level|
   hub|settings|calibrate|play`, `--ei level 1`, `--es diff easy|normal|hard`,
-  `--ez autoplay true` and `--ef pauseAt <ms>`. The Game check's emulator
+  `--ez autoplay true`, `--ef pauseAt <ms>` and `--ef loseAt <ms>` (autoplay
+  misses every tile from then until the run is lost). The Game check's emulator
   script walks every stage with them; release builds ignore them.
-- **The app's log** (tag `Hopsody`): `ready:` when a level has loaded and
-  `finished:` with its score. The emulator script waits on those lines;
+- **The app's log** (tag `Hopsody`): `ready:` when a level has loaded,
+  `lost:` and `taken up:` for a lost run, `finished:` with its score. The emulator script waits on those lines;
   `adb logcat -s Hopsody` shows them.
 - **The bars stay during play.** Hiding them made Android 14 lay its
   one-time "Viewing full screen" panel over the board in the first level

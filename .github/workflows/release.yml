@@ -13,6 +13,9 @@
 # They are written into keystore.properties on the runner - the same file a
 # local build reads - so app/build.gradle.kts needs nothing extra. The
 # keystore and keystore.properties are never committed.
+#
+# The app's AdMob IDs are in app/build.gradle.kts (ADMOB_APP, ADMOB_REWARDED):
+# a release shows real ads, a debug build Google's test ads.
 name: Release
 
 on:
@@ -66,15 +69,19 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > keystore.properties
 
-      - name: Confirm monetisation SDKs are absent
+      # No in-app purchases: Play Billing must never be in the app. AdMob
+      # (rewarded ads, with Google's consent form) is, on purpose.
+      - name: Confirm Play Billing is absent and AdMob is present
         run: |
           ./gradlew --no-daemon :app:dependencies --configuration releaseRuntimeClasspath > "$RUNNER_TEMP/release-dependencies.txt"
-          if grep -Eiq 'play-services-ads|user-messaging-platform|com\.android\.billingclient|billingclient' "$RUNNER_TEMP/release-dependencies.txt"; then
-            echo "::error::An advertising, consent or Play Billing dependency is present in the release runtime graph."
-            grep -Ein 'play-services-ads|user-messaging-platform|com\.android\.billingclient|billingclient' "$RUNNER_TEMP/release-dependencies.txt"
+          if grep -Eiq 'com\.android\.billingclient|billingclient' "$RUNNER_TEMP/release-dependencies.txt"; then
+            echo "::error::A Play Billing dependency is present in the release runtime graph."
+            grep -Ein 'com\.android\.billingclient|billingclient' "$RUNNER_TEMP/release-dependencies.txt"
             exit 1
           fi
-          echo "No AdMob, UMP or Play Billing artifacts in releaseRuntimeClasspath."
+          grep -q 'play-services-ads' "$RUNNER_TEMP/release-dependencies.txt" || { echo "::error::AdMob is missing from the release."; exit 1; }
+          grep -q 'user-messaging-platform' "$RUNNER_TEMP/release-dependencies.txt" || { echo "::error::The consent SDK (UMP) is missing from the release."; exit 1; }
+          echo "No Play Billing; AdMob and UMP present."
 
       - name: Build the signed APKs and bundle
         run: ./gradlew --no-daemon --stacktrace :app:assembleRelease :app:bundleRelease

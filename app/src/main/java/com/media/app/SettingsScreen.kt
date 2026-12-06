@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -122,6 +123,11 @@ fun SettingsScreen(onCalibrate: () -> Unit, onTab: (Tab) -> Unit) {
                     Spacer(Modifier.height(4.dp))
                     Text("Level 01 \"Deep Impact\": Hypnotic Dark Beat by secretsafe_cc.", style = Type.Small.copy(color = Ink.Dim))
                     Text("Level 02 \"Void\": Obsidian Impact by unearthlychurchchoirs8420.", style = Type.Small.copy(color = Ink.Dim))
+                    // Where the consent form asks for a way back to it (the EEA, the UK).
+                    if (Ads.privacyOptions) {
+                        Spacer(Modifier.height(12.dp))
+                        GhostButton("Privacy choices", Modifier.fillMaxWidth(), icon = Icons.Rounded.PrivacyTip) { context.activity()?.let { Ads.privacyChoices(it) } }
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
             }

@@ -22,7 +22,14 @@ from the first launch; the next levels arrive as downloads.
   within 0.17 of a tile (1,000 points), Great 0.30 (700), Good 0.50 (400),
   off the tile a Miss: the tile cracks and sinks and the orb dives under
   the path, back up for the next one. Easy gives a fifth more room.
-  Nothing ends a run.
+  Landings make no sound of their own: the song is the sound.
+- **Life.** The heart under the score drains on every miss (more on harder
+  difficulties) and fills a little on every landing. Empty, the orb falls
+  and the run is lost. The lose screen shows the song as a timeline: drag
+  the handle to where to take the run up again, tap **Try again**, watch a
+  rewarded ad, and the run goes on from there with the score it had, after
+  a 3-2-1 count on the beat. With no ad to show it is free; Restart and
+  Quit always are. No in-app purchases.
 - **The path** comes from the level's chart (`Hop.kt`): one tile per
   moment, none closer than 110 ms, a slab ending in time to leave it, and no
   jump across more columns than a thumb can make in the time it has (5, 7
@@ -186,6 +193,8 @@ Everything builds in GitHub Actions:
   online project answers, refuses writes, and every published level's files
   are there and match.
 - **Release** (by hand, a `v*` tag, or `feature/via-free-no-ads`): signed
-  APKs and the Play bundle, kept on the run page.
+  APKs and the Play bundle, kept on the run page. It fails if Play Billing
+  is in the app. Releases carry the app's AdMob IDs (`app/build.gradle.kts`);
+  debug builds Google's test IDs.
 
 The web prototype the game started from is in `prototypes/via-play`.

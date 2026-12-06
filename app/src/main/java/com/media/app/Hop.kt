@@ -368,8 +368,24 @@ class Hopper(val path: HopPath, val run: Run, diff: Difficulty) {
     /** The tiles a lost run can be taken up again at: every one but the first that does not follow a slab. */
     fun resumable(r: Int): Boolean = r in 1 until pads.size && !pads[r - 1].slab
 
+    /** Where a run lost at [lostAtMs] can be taken up again: the resumable tiles it had reached, in order. */
+    fun takeUpPoints(lostAtMs: Float): IntArray {
+        val out = ArrayList<Int>()
+        for (r in 1 until pads.size) {
+            if (pads[r].timeMs > lostAtMs) break
+            if (resumable(r)) out.add(r)
+        }
+        return out.toIntArray()
+    }
+
+    /** The point offered first: some seconds before the fall, so there is a run-up to it. */
+    fun takeUpDefault(points: IntArray, lostAtMs: Float): Int =
+        points.lastOrNull { pads[it].timeMs <= lostAtMs - TAKE_UP_BACK_MS } ?: points.firstOrNull() ?: -1
+
     /** Every frame, before Run.update: the landings that are due, the slab under the orb. */
     fun step(now: Float) {
+        // Fallen: nothing more lands until the run is taken up again.
+        if (!fellAt.isNaN()) return
         val carry = carryUntil
         if (!carry.isNaN()) {
             if (now < carry) x = ideal(now).coerceIn(-LIMIT, LIMIT)
@@ -484,6 +500,8 @@ class Hopper(val path: HopPath, val run: Run, diff: Difficulty) {
         const val SLIP = 0.58f
         /** How deep the orb dives under the path after a miss, tile widths. */
         const val DIVE = 1.6f
+        /** How far before the fall a lost run is offered back first, ms. */
+        const val TAKE_UP_BACK_MS = 5000f
     }
 }
 
