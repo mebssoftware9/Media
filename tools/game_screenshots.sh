@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Via, the game, on a real Android: installs the debug build on the emulator
+# Hopsody, the game, on a real Android: installs the debug build on the emulator
 # the workflow started and keeps what the screen shows at every stage in
 # screens/ - Home, the campaign's Levels, Level 01's own screen, Level 01
 # played start to finish by the debug autoplay (preparing, the lanes lit one
@@ -84,10 +84,10 @@ burst() {
 }
 
 # The app logs "ready: <level>" when a level has loaded and "finished:
-# <level>" when its results come up (tag Via). The board is one canvas a UI dump
+# <level>" when its results come up (tag Hopsody). The board is one canvas a UI dump
 # cannot see into, so these lines are how the script knows where it is.
 logcount() {
-  adb logcat -d -s Via:V 2>/dev/null | grep -c "$1"
+  adb logcat -d -s Hopsody:V 2>/dev/null | grep -c "$1"
 }
 
 # Waits up to SECONDS for more lines matching PATTERN than BEFORE.
@@ -275,9 +275,9 @@ shot 32-after-quit
 echo "== log"
 alive "log"
 adb logcat -d > "$DBG/logcat.txt"
-adb logcat -d -s Via:V > "$DBG/via.txt" 2>/dev/null
+adb logcat -d -s Hopsody:V > "$DBG/app-log.txt" 2>/dev/null
 echo "What the app said (loading times, results):"
-cat "$DBG/via.txt"
+cat "$DBG/app-log.txt"
 grep -E "AndroidRuntime|FATAL|com.media.app|ExoPlayer|MediaCodec" "$DBG/logcat.txt" | tail -200 > "$DBG/logcat-app.txt" || true
 if grep -q "FATAL EXCEPTION" "$DBG/logcat.txt"; then
   echo "::error::The app crashed"

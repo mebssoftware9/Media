@@ -122,19 +122,20 @@ fun HomeScreen(onPlay: (CampaignLevel, Difficulty) -> Unit, onTab: (Tab) -> Unit
 private val ArtHeight = 560.dp
 private val PlayerBarHeight = 66.dp
 
-/** VIA, sized to sit inside an arch whose inner ring is [inner] across the middle. */
+/** HOPSODY, sized to sit inside an arch whose inner ring is [inner] across the middle. */
 @Composable
 private fun Wordmark(inner: Dp, modifier: Modifier = Modifier) {
-    val size = with(LocalDensity.current) { (inner * 0.50f).toSp() }
+    val size = with(LocalDensity.current) { (inner * 0.165f).toSp() }
     Box(modifier.height(inner * 0.60f), contentAlignment = Alignment.Center) {
         Text(
-            "VIA",
+            "HOPSODY",
             style = Type.Display.copy(
-                fontSize = size, lineHeight = size, letterSpacing = 0.22.em,
+                fontSize = size, lineHeight = size, letterSpacing = 0.12.em,
                 brush = Brush.verticalGradient(listOf(Color.White, Color(0xFFCFE0FF), Ink.ElectricBright))
             ),
+            maxLines = 1, softWrap = false,
             // The letter spacing trails the last letter; this centres the word.
-            modifier = Modifier.padding(start = inner * 0.10f)
+            modifier = Modifier.padding(start = inner * 0.02f)
         )
     }
 }

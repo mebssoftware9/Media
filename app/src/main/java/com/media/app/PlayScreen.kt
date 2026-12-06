@@ -120,11 +120,11 @@ fun PlayScreen(
             while (!audio.ready && waited < 200) { delay(50); waited++ }
             if (!audio.ready) { failed = true; return@LaunchedEffect }
             ready = true
-            Log.i("Via", "ready: ${level.title}, ${diff.label}, ${l.charts[diff]!!.notes.size} notes")
+            Log.i("Hopsody", "ready: ${level.title}, ${diff.label}, ${l.charts[diff]!!.notes.size} notes")
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w("Via", "could not load level ${level.code}", e)
+            Log.w("Hopsody", "could not load level ${level.code}", e)
             failed = true
         }
     }
@@ -236,7 +236,7 @@ private fun BoardView(
         finished = true
         audio.pause()
         run.finish()
-        Log.i("Via", "finished: ${level.campaign.title}, score ${run.score}, accuracy ${"%.3f".format(run.finalAccuracy)}, max combo ${run.maxCombo}")
+        Log.i("Hopsody", "finished: ${level.campaign.title}, score ${run.score}, accuracy ${"%.3f".format(run.finalAccuracy)}, max combo ${run.maxCombo}")
         val reward = progress.record(level.campaign.number, run, diff, completed = true)
         progress.sawHowTo()
         onFinish(Outcome(level, diff, run, reward))

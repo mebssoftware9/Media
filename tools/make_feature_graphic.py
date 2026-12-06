@@ -1,122 +1,141 @@
 #!/usr/bin/env python3
 """
-Via's Play Store feature graphic: store/feature_graphic.png, 1024 x 500.
+Hopsody's Play Store feature graphic: store/feature_graphic.png, 1024 x 500.
 
-    pip install shapely skia-python pillow numpy
-    python3 tools/make_feature_graphic.py
+    python3 tools/make_feature_graphic.py      (needs node and Playwright's Chromium)
 
-The iris (tools/make_icon.py, the same geometry as the launcher icon) on a
-deep navy night, sending out the beat as rings over a waveform that rises
-under it - the reactive artwork, still - beside the name in Fraunces and the
-tagline in Inter, the app's own fonts.
-
-Drawn at twice the size and scaled down, so edges and text are clean. Play
+The game in one still: a path of neon slabs running away into a violet night,
+the orb mid-hop between two of them with its streak behind it, ripples where
+it last landed. Beside it the name in Fraunces and the line in Inter, the
+app's own fonts. Drawn by Chromium at twice the size and scaled down; Play
 asks for a 24-bit PNG with no transparency, which is what this writes. The
-text keeps more than 50px from every edge.
+text keeps more than 50 px from every edge.
 """
+import base64
 import math
 import os
-import sys
+import subprocess
+import tempfile
 
-import numpy as np
-import skia
-from PIL import Image, ImageDraw, ImageFont
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import make_icon as icon  # noqa: E402
+from PIL import Image
 
 FONTS = "app/src/main/res/font/"
 OUT = "store/feature_graphic.png"
-W, H, K = 1024, 500, 2
-
-# The mark's centre and radius, and the text block's left edge.
-MX, MY, MR = 280, 250, 142
-TX = 540
-TAGLINE = "Your library, lit by what’s playing."
-FEATURES = "REACTIVE ARTWORK  ·  DEPTH & SPACE SOUND"
-TEAL = "#5EEAD4"
+W, H = 1024, 500
+LANES = ["#3D7BFF", "#8B5CF6", "#F5A524", "#22D3EE"]
 
 
-def mark(cx, cy, radius):
-    d = icon.poly_d(icon.mark(), lambda c: c, 2)
-    k = radius / icon.R
-    t = f"translate({cx - icon.CX * k:.2f},{cy - icon.CY * k:.2f}) scale({k:.5f})"
-    return (f'<g transform="translate(0,{radius * 0.08:.1f})"><path d="{d}" transform="{t}" fill="{icon.SHADOW}" '
-            f'fill-opacity="0.34" fill-rule="evenodd" filter="url(#sh)"/></g>'
-            f'<path d="{d}" transform="{t}" fill="url(#w)" fill-rule="evenodd"/>')
+def font(name):
+    with open(FONTS + name, "rb") as fh:
+        return base64.b64encode(fh.read()).decode()
 
 
-def picture():
-    defs = ('<linearGradient id="bg" x1="0" y1="0" x2="1024" y2="500" gradientUnits="userSpaceOnUse">'
-            '<stop offset="0" stop-color="#0B2A44"/><stop offset="0.55" stop-color="#0A1B3D"/><stop offset="1" stop-color="#070F26"/></linearGradient>'
-            f'<radialGradient id="glow" cx="{MX}" cy="{MY}" r="330" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#22D3C5" stop-opacity="0.55"/>'
-            '<stop offset="0.5" stop-color="#0EA5B7" stop-opacity="0.18"/><stop offset="1" stop-color="#0EA5B7" stop-opacity="0"/></radialGradient>'
-            '<filter id="sh" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="16"/></filter>'
-            f'<linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{icon.MARK_TOP}"/>'
-            f'<stop offset="1" stop-color="{icon.MARK_BOTTOM}"/></linearGradient>')
-    body = '<rect width="1024" height="500" fill="url(#bg)"/><rect width="1024" height="500" fill="url(#glow)"/>'
-    # The beat leaving the mark: three rings, each fainter and further out.
-    for r, a, w in [(170, 0.55, 5), (206, 0.32, 4), (244, 0.17, 3)]:
-        body += f'<circle cx="{MX}" cy="{MY}" r="{r}" fill="none" stroke="{TEAL}" stroke-opacity="{a}" stroke-width="{w}"/>'
-    # A waveform along the bottom, rising under the mark. Seeded: the same
-    # picture every time.
-    rng = np.random.default_rng(4)
-    for i in range(96):
-        x = 24 + i * 10.4
-        env = 0.25 + 0.75 * math.exp(-((x - MX) / 230) ** 2)
-        h = 8 + 34 * env * (0.45 + 0.55 * abs(math.sin(i * 0.55) * rng.uniform(0.6, 1.0)))
-        body += (f'<rect x="{x:.1f}" y="{486 - h:.1f}" width="5" height="{h:.1f}" rx="2.5" '
-                 f'fill="{TEAL}" fill-opacity="{0.18 + 0.4 * env:.2f}"/>')
-    body += mark(MX, MY, MR)
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">'
-           f"<defs>{defs}</defs>{body}</svg>")
-    dom = skia.SVGDOM.MakeFromStream(skia.MemoryStream(svg.encode(), True))
-    surface = skia.Surface(W * K, H * K)
-    with surface as c:
-        c.scale(K, K)
-        dom.render(c)
-    pixels = surface.makeImageSnapshot().toarray(colorType=skia.kRGBA_8888_ColorType)
-    return Image.fromarray(np.asarray(pixels)).convert("RGB")
+def scene():
+    """Slabs on a path into the distance, in perspective; the orb between two."""
+    vx, vy = 300, 175                 # vanishing point
+    near_y, near_w = 470, 260         # the nearest slab's front edge and width
+    parts = []
+    # Slabs at depths z (1 near .. far), lanes alternating.
+    slabs = [(1.0, 0.10, 0), (1.55, -0.55, 1), (2.2, 0.45, 2), (3.1, -0.15, 3), (4.3, 0.55, 0), (5.9, -0.45, 1), (8.0, 0.2, 2)]
+    tops = []
+    for z, lx, lane in reversed(slabs):
+        k = 1.0 / z
+        y = vy + (near_y - vy) * k
+        w = near_w * k
+        d = 34 * k                     # depth of the top face, on screen
+        cx = vx + lx * 300 * k
+        c = LANES[lane]
+        a = max(0.35, min(1.0, 1.25 - z * 0.11))
+        top = [(cx - w * 0.42, y - d), (cx + w * 0.42, y - d), (cx + w / 2, y), (cx - w / 2, y)]
+        front = [(cx - w / 2, y), (cx + w / 2, y), (cx + w * 0.48, y + 9 * k + 2), (cx - w * 0.48, y + 9 * k + 2)]
+        pts = lambda p: " ".join(f"{x:.1f},{yy:.1f}" for x, yy in p)
+        parts.append(f'<ellipse cx="{cx:.1f}" cy="{y + 6 * k:.1f}" rx="{w * 0.75:.1f}" ry="{18 * k:.1f}" fill="{c}" fill-opacity="{0.22 * a:.2f}" filter="url(#soft)"/>')
+        parts.append(f'<polygon points="{pts(front)}" fill="{c}" fill-opacity="{0.45 * a:.2f}"/>')
+        parts.append(f'<polygon points="{pts(top)}" fill="{c}" fill-opacity="{0.92 * a:.2f}"/>')
+        parts.append(f'<line x1="{cx - w / 2:.1f}" y1="{y:.1f}" x2="{cx + w / 2:.1f}" y2="{y:.1f}" stroke="#FFFFFF" stroke-opacity="{0.7 * a:.2f}" stroke-width="{2.2 * k + 0.5:.1f}" stroke-linecap="round"/>')
+        tops.append((z, cx, y - d / 2, w))
+    tops.sort()
+    (_, x0, y0, w0), (_, x1, y1, w1) = tops[0], tops[1]
+    # Ripples on the slab it left.
+    for r, a in ((0.36, 0.8), (0.55, 0.4)):
+        parts.append(f'<ellipse cx="{x0:.1f}" cy="{y0:.1f}" rx="{w0 * r:.1f}" ry="{w0 * r * 0.16:.1f}" fill="none" stroke="#CFE0FF" stroke-opacity="{a}" stroke-width="3"/>')
+    # The arc from that slab to the next; the orb 60% of the way.
+    apex = min(y0, y1) - 170
+    def arc(t):
+        return (1 - t) ** 2 * x0 + 2 * t * (1 - t) * ((x0 + x1) / 2) + t * t * x1, (1 - t) ** 2 * y0 + 2 * t * (1 - t) * apex + t * t * y1
+    t_orb = 0.56
+    ox, oy = arc(t_orb)
+    r = 34
+    left, right = [], []
+    n = 30
+    for i in range(n + 1):
+        t = 0.04 + (t_orb - 0.04) * i / n
+        x, y = arc(t)
+        x2, y2 = arc(t + 0.005)
+        ln = math.hypot(x2 - x, y2 - y) or 1
+        nx, ny = -(y2 - y) / ln, (x2 - x) / ln
+        ww = 1 + (r * 0.85 - 1) * (i / n) ** 1.5
+        left.append((x + nx * ww, y + ny * ww))
+        right.append((x - nx * ww, y - ny * ww))
+    sx, sy = arc(0.04)
+    parts.append(f'<linearGradient id="tr" gradientUnits="userSpaceOnUse" x1="{sx:.1f}" y1="{sy:.1f}" x2="{ox:.1f}" y2="{oy:.1f}">'
+                 '<stop offset="0" stop-color="#9DBBFF" stop-opacity="0"/><stop offset="1" stop-color="#9DBBFF" stop-opacity="0.7"/></linearGradient>')
+    parts.append('<polygon fill="url(#tr)" points="' + " ".join(f"{x:.1f},{y:.1f}" for x, y in left + right[::-1]) + '"/>')
+    # Its shadow on the path below, and the orb.
+    parts.append(f'<ellipse cx="{ox:.1f}" cy="{(y0 + y1) / 2 + 10:.1f}" rx="{r * 0.9:.1f}" ry="{r * 0.22:.1f}" fill="#000000" fill-opacity="0.35" filter="url(#soft)"/>')
+    parts.append(f'<circle cx="{ox:.1f}" cy="{oy:.1f}" r="{r * 2.6:.1f}" fill="url(#halo)"/>')
+    parts.append(f'<circle cx="{ox:.1f}" cy="{oy:.1f}" r="{r}" fill="url(#orb)"/>')
+    defs = (f'<radialGradient id="halo"><stop offset="0" stop-color="#7E8CFF" stop-opacity="0.55"/><stop offset="1" stop-color="#7E8CFF" stop-opacity="0"/></radialGradient>'
+            f'<radialGradient id="orb" cx="0.36" cy="0.32" r="0.75"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.38" stop-color="#E4EEFF"/>'
+            f'<stop offset="0.78" stop-color="#7CA6FF"/><stop offset="1" stop-color="#4369FF"/></radialGradient>'
+            '<filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8"/></filter>')
+    return defs, "".join(parts)
 
 
-def font(name, px, weight, optical):
-    f = ImageFont.truetype(FONTS + name, px * K)
-    values = []
-    for axis in f.get_variation_axes():
-        n = axis["name"] if isinstance(axis["name"], str) else axis["name"].decode()
-        if n.lower().startswith("optical"):
-            values.append(optical)
-        elif n == "Weight":
-            values.append(weight)
-        elif n == "Wonky":
-            values.append(0)
-        else:
-            values.append(axis["default"])
-    f.set_variation_by_axes(values)
-    return f
+def html():
+    defs, body = scene()
+    return f"""<html><head><meta charset="utf-8"><style>
+@font-face {{ font-family: Fraunces; src: url(data:font/ttf;base64,{font('fraunces_variable.ttf')}); }}
+@font-face {{ font-family: Inter; src: url(data:font/ttf;base64,{font('inter_variable.ttf')}); }}
+body {{ margin: 0; }}
+#c {{ position: relative; width: {W}px; height: {H}px; overflow: hidden;
+     background: radial-gradient(ellipse 70% 90% at 30% 85%, #3A1F8F 0%, #161B52 45%, #060A1C 100%); }}
+svg {{ position: absolute; left: 0; top: 0; }}
+#t {{ position: absolute; left: 592px; top: 0; width: 382px; height: {H}px; display: flex; flex-direction: column; justify-content: center; }}
+h1 {{ margin: 0; font-family: Fraunces; font-weight: 800; font-size: 76px; letter-spacing: 0.01em; line-height: 1;
+      background: linear-gradient(180deg, #FFFFFF 0%, #CFE0FF 55%, #7AA2FF 100%); -webkit-background-clip: text; color: transparent; }}
+p {{ margin: 18px 0 0; font-family: Inter; font-weight: 600; font-size: 23px; line-height: 1.3; color: #C9D6F5; }}
+.k {{ margin-top: 22px; font-family: Inter; font-weight: 800; font-size: 15px; letter-spacing: 0.24em; color: #8FA6E8; }}
+</style></head><body><div id="c">
+<svg width="{W}" height="{H}" viewBox="0 0 {W} {H}"><defs>{defs}</defs>{body}</svg>
+<div id="t"><h1>Hopsody</h1><p>Hop to the beat<br>through living worlds.</p><div class="k">EVERY BEAT · A LEAP</div></div>
+</div></body></html>"""
 
 
-def text(img, x, y, s, f, fill, track=0.0):
-    d = ImageDraw.Draw(img)
-    x, y = x * K, y * K
-    if not track:
-        d.text((x, y), s, font=f, fill=fill, anchor="ls")
-        return
-    for ch in s:
-        d.text((x, y), ch, font=f, fill=fill, anchor="ls")
-        x += d.textlength(ch, font=f) + track * K
+RENDER_JS = r"""
+const {chromium} = require('playwright');
+(async () => {
+  const [page, out] = process.argv.slice(2);
+  const b = await chromium.launch();
+  const p = await b.newPage({viewport: {width: %d, height: %d}, deviceScaleFactor: 2});
+  await p.goto('file://' + page);
+  await p.evaluate(() => document.fonts.ready);
+  await p.locator('#c').screenshot({path: out});
+  await b.close();
+})();
+""" % (W, H)
 
 
 def main():
-    if not os.path.isdir(FONTS):
-        sys.exit("run from the repository root")
-    img = picture()
-    text(img, TX, 250, "Via", font("fraunces_variable.ttf", 150, 560, 144), (255, 255, 255))
-    text(img, TX + 6, 306, TAGLINE, font("inter_variable.ttf", 30, 500, 32), (235, 250, 252))
-    text(img, TX + 7, 356, FEATURES, font("inter_variable.ttf", 15, 600, 14), (110, 231, 214), track=1.6)
+    tmp = tempfile.mkdtemp()
+    with open(f"{tmp}/fg.html", "w") as fh:
+        fh.write(html())
+    with open(f"{tmp}/render.js", "w") as fh:
+        fh.write(RENDER_JS)
+    subprocess.run(["node", f"{tmp}/render.js", f"{tmp}/fg.html", f"{tmp}/fg.png"], cwd=tmp, check=True)
     os.makedirs("store", exist_ok=True)
-    img.resize((W, H), Image.LANCZOS).save(OUT, optimize=True)
-    print("  " + OUT)
+    Image.open(f"{tmp}/fg.png").convert("RGB").resize((W, H), Image.LANCZOS).save(OUT, optimize=True)
+    print("wrote " + OUT)
 
 
 if __name__ == "__main__":

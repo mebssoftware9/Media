@@ -27,7 +27,8 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 
 // ============================================================================
-//  VIA - a music campaign. Every level is a world and a performance.
+//  HOPSODY - hop to the beat through living worlds. Every level is a world
+//  and a performance.
 //
 //  One activity; the blueprint's flow: HOME, LEVEL_SELECTION, the level's
 //  screen (PREPARING_LEVEL), PLAYING with its count-in and pause, RESULTS,

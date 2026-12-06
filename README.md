@@ -1,8 +1,8 @@
-# Via
+# Hopsody
 
 **A music campaign. Every level is a world and a performance.**
 
-Via is a four-lane rhythm game built level by level. Each level is an
+Hopsody (formerly Via) is a rhythm game built level by level. Each level is an
 original track with its own hand-authored charts and its own arena that
 plays with the music and with you. Level 01, **Deep Impact**, ships inside
 the game and plays offline from the first launch; the next levels arrive as
@@ -95,7 +95,7 @@ downloads (Supabase).
 
 ## Sound
 
-The game's own sounds are made for Via by `tools/make_sounds.py` (numpy and
+The game's own sounds are made for Hopsody by `tools/make_sounds.py` (numpy and
 ffmpeg, no samples): a hit for each judgement, a miss, a hold's end, the
 count-in on the song's beat, combo milestones, the finale's impact and a full
 combo, the results' count-up, stars, record and level up, button taps and the

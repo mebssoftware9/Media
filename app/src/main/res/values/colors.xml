@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Window background, before Compose draws: Via's black ground. -->
+    <!-- Window background, before Compose draws: Hopsody's black ground. -->
     <color name="window_ink">#000000</color>
 </resources>

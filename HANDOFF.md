@@ -1,6 +1,6 @@
-# Via — Handoff
+# Hopsody — Handoff
 
-Via was a media player until 7.0, then a rhythm game over the phone's own
+Hopsody (Via until 7.1) was a media player until 7.0, then a rhythm game over the phone's own
 music. It is now a music campaign: original levels with authored charts,
 Level 01 "Deep Impact" and Level 02 "Void" bundled. README.md describes the game and maps the
 code. The design source is the "Immersive Rhythm Game" blueprint.
@@ -54,9 +54,9 @@ achievements, settings.  Campaign.kt: the rules.
   hub|settings|calibrate|play`, `--ei level 1`, `--es diff easy|normal|hard`,
   `--ez autoplay true` and `--ef pauseAt <ms>`. The Game check's emulator
   script walks every stage with them; release builds ignore them.
-- **The app's log** (tag `Via`): `ready:` when a level has loaded and
+- **The app's log** (tag `Hopsody`): `ready:` when a level has loaded and
   `finished:` with its score. The emulator script waits on those lines;
-  `adb logcat -s Via` shows them.
+  `adb logcat -s Hopsody` shows them.
 - **The bars stay during play.** Hiding them made Android 14 lay its
   one-time "Viewing full screen" panel over the board in the first level
   (and it ate Back). The board lays out again whenever the insets change.

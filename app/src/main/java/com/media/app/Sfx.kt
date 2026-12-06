@@ -8,7 +8,7 @@ import android.os.SystemClock
 // ============================================================================
 //  SOUND EFFECTS - the game's own sounds, over the music
 //
-//  Short sounds made for Via (tools/make_sounds.py), loaded once into a
+//  Short sounds made for Hopsody (tools/make_sounds.py), loaded once into a
 //  SoundPool, which plays them with the least delay Android offers without
 //  native code. Each has its own level, so hits sit under the music and the
 //  finale lands over it; the player's effects volume scales them all.

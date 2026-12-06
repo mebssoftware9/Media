@@ -34,7 +34,7 @@ object Levels {
         val dir = level.asset ?: return null
         return runCatching {
             LevelManifest.parse(context.assets.open("$dir/level.json").bufferedReader().use { it.readText() })
-        }.onFailure { Log.w("Via", "level ${level.code}: no manifest", it) }
+        }.onFailure { Log.w("Hopsody", "level ${level.code}: no manifest", it) }
             .getOrNull()?.also { manifests[level.number] = it }
     }
 
@@ -49,7 +49,7 @@ object Levels {
         }
         val bands = runCatching { Bands.parse(context.assets.open("$dir/${m.bands.path}").use { it.readBytes() }) }.getOrDefault(Bands.EMPTY)
         val loaded = LoadedLevel(level, m, charts, bands, Uri.parse("asset:///$dir/${m.audio.path}"))
-        Log.i("Via", "level ${level.code} loaded in ${(System.nanoTime() - t0) / 1_000_000} ms: ${charts.map { "${it.key.label} ${it.value.notes.size}" }}")
+        Log.i("Hopsody", "level ${level.code} loaded in ${(System.nanoTime() - t0) / 1_000_000} ms: ${charts.map { "${it.key.label} ${it.value.notes.size}" }}")
         cache[level.number] = loaded
         loaded
     }
