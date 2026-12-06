@@ -63,6 +63,36 @@ achievements, settings.  Campaign.kt: the rules.
   groove:9-31,breather:32-32,groove:33-47,breather:48-48,groove:49-56,
   breather:57-63,build:64-66,advanced:67-80,groove:81-84,breather:85-87,
   finale:88-89"`, written to `online-levels/level-04`.
+  Levels 05 to 08 are all `LEVEL_ARTIST=Hopsody LEVEL_GRID=track
+  LEVEL_HIT=click` (each beat followed, notes on the click), into
+  `online-levels/level-0N`:
+  Level 05: `LEVEL_NUMBER=5 LEVEL_TITLE=Aftershock LEVEL_SONG="Impact
+  Groove" LEVEL_WORLD=aftershock LEVEL_AUDIO=impact-groove.mp3
+  LEVEL_PLAN="opening:0-7,build:8-12,groove:13-27,build:28-31,groove:32-44,
+  breather:45-47,groove:48-61,breather:62-65,groove:66-68,build:69-70,
+  advanced:71-77,breather:78-79,advanced:80-83,breather:84-85,finale:86-96"`.
+  Level 06 (96 BPM, a beatless intro before 7.6 s): `LEVEL_NUMBER=6
+  LEVEL_TITLE=Mirage LEVEL_SONG="Bounce & Desire" LEVEL_WORLD=mirage
+  LEVEL_AUDIO=bounce-and-desire.mp3 LEVEL_BPM=96 LEVEL_PLAN="opening:0-7,
+  groove:8-18,breather:19-19,groove:20-26,breather:27-29,build:30-31,
+  advanced:32-38,breather:39-39,groove:40-47,advanced:48-51,finale:52-55"`.
+  Level 07 (144 BPM; its 3-3-2 bass reads as 96, so the tempo is given):
+  `LEVEL_NUMBER=7 LEVEL_TITLE=Reactor LEVEL_SONG="Controlled Impact"
+  LEVEL_WORLD=reactor LEVEL_AUDIO=controlled-impact.mp3 LEVEL_BPM=144
+  LEVEL_PLAN="opening:0-6,build:7-14,groove:15-29,build:30-34,advanced:35-39,
+  breather:40-44,groove:45-48,breather:49-51,groove:52-63,breather:64-66,
+  build:67-71,advanced:72-79,groove:80-85,advanced:86-95,breather:96-98,
+  finale:99-104"`.
+  Level 08 (the song's second take, 155.5 BPM drifting up a little):
+  `LEVEL_NUMBER=8 LEVEL_TITLE=Eclipse LEVEL_SONG="Controlled Impact"
+  LEVEL_WORLD=eclipse LEVEL_AUDIO=controlled-impact-2.mp3 LEVEL_BPM=155.5
+  LEVEL_PLAN="opening:0-6,build:7-13,groove:14-31,breather:32-34,
+  groove:35-47,build:48-52,advanced:53-63,breather:64-71,groove:72-78,
+  advanced:79-87,breather:88-89,advanced:90-95,groove:96-101,
+  finale:102-104"`.
+  Over ~135 BPM the orb crosses only one column an eighth, so Hard walks
+  the columns there (`walkLanes`): the beats sweep across and each eighth
+  steps towards the next. Slower songs keep the thumbs' kick lanes.
   Decode the WAV at the MP3's own rate (`ffmpeg -i x.mp3 -ac 1 -c:a
   pcm_s16le mono.wav`, no `-ar`): every level so far is 48 kHz. LEVEL_OUT
   should be an absolute path (Gradle runs the test in `worlds-preview/`), and
@@ -114,6 +144,12 @@ achievements, settings.  Campaign.kt: the rules.
 - **The worlds.** `tools/make_worlds.py` paints each world's four layers
   (sky, far, clouds, sides) on a 1080 x 2400 reference with the horizon at
   780; `WorldArt` loads them for the board and makes the menus' postcards.
+  A world is also a `World` entry (Campaign.kt), a `HopLook` (PlayBoard.kt),
+  a centrepiece in `Arena.draw` and a name in `tools/pack_level.py`. Mirage
+  has dunes and a slatted sun, Reactor a core in turning rings, Eclipse a
+  black sun whose corona is the song's bands. A new world needs a game
+  update before a level in it is published: give that level the new
+  version's `minimum_client_version`.
 - **Timing.** Song time comes from `GameAudio`: the frame clock between
   player readings, pulled 10% a frame towards ExoPlayer's position, never
   backwards. Touches are judged at their own event time

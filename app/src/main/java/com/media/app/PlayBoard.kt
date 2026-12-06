@@ -88,6 +88,9 @@ class HopLook(
             World.OVERLOAD -> HopLook(arrayOf(Color(0xFFFFD23F), Color(0xFFFF7A2F), Color(0xFFFF3E8A), Color(0xFF2EE6D6)), Color(0xFFFFD36B), Color(0xFFFFE3A3), Color(0xFFFF9A3D))
             World.FROSTLINE -> HopLook(arrayOf(Color(0xFF3D7BFF), Color(0xFF22D3EE), Color(0xFFA5F3FC), Color(0xFF818CF8)), Color(0xFFC9FBFF), Color(0xFF67E8F9), Color(0xFF7FE6F5))
             World.AFTERSHOCK -> HopLook(arrayOf(Color(0xFFFF4D6D), Color(0xFFFFC857), Color(0xFFFF8A3D), Color(0xFFC084FC)), Color(0xFFFFB38A), Color(0xFFFFD1DA), Color(0xFFFF6A5C))
+            World.MIRAGE -> HopLook(arrayOf(Color(0xFFFF5FA2), Color(0xFFFFB547), Color(0xFFFF8A5C), Color(0xFFC084FC)), Color(0xFFFFD08A), Color(0xFFFFE9D6), Color(0xFFFFB36B))
+            World.REACTOR -> HopLook(arrayOf(Color(0xFF39FF88), Color(0xFF22D3EE), Color(0xFFC6FF3D), Color(0xFF5B8CFF)), Color(0xFF9DFFC9), Color(0xFFD1FAE5), Color(0xFF4BFFB0))
+            World.ECLIPSE -> HopLook(arrayOf(Color(0xFFFFC94D), Color(0xFFFF8A3D), Color(0xFFF5EBD0), Color(0xFF8B9CFF)), Color(0xFFFFD27A), Color(0xFFFFF3D1), Color(0xFFC99A4A))
         }
     }
 }

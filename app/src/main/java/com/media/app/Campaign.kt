@@ -27,7 +27,10 @@ enum class World(
     VOID("void", "Void", "Crystal peaks round a cosmic portal", 0xFF9D5CFF.toInt(), 0xFF4D7CFF.toInt(), 0xFF0D0620.toInt()),
     OVERLOAD("overload", "Overload", "Amber skies over the ruins", 0xFFFFA62B.toInt(), 0xFFFF5A36.toInt(), 0xFF1A0B04.toInt()),
     FROSTLINE("frostline", "Frostline", "Frozen peaks under a cyan moon", 0xFF3EE6FF.toInt(), 0xFFA9F3FF.toInt(), 0xFF031820.toInt()),
-    AFTERSHOCK("aftershock", "Aftershock", "Crimson ruins after the storm", 0xFFFF4D6D.toInt(), 0xFFFFC857.toInt(), 0xFF1A050B.toInt());
+    AFTERSHOCK("aftershock", "Aftershock", "Crimson ruins after the storm", 0xFFFF4D6D.toInt(), 0xFFFFC857.toInt(), 0xFF1A050B.toInt()),
+    MIRAGE("mirage", "Mirage", "Rose-gold dunes under a slatted sun", 0xFFFF5FA2.toInt(), 0xFFFFB547.toInt(), 0xFF1C0716.toInt()),
+    REACTOR("reactor", "Reactor", "A green core humming over the city", 0xFF39FF88.toInt(), 0xFF22D3EE.toInt(), 0xFF03140C.toInt()),
+    ECLIPSE("eclipse", "Eclipse", "A black sun ringed in gold", 0xFFFFC94D.toInt(), 0xFFFFF1CC.toInt(), 0xFF04040E.toInt());
 
     companion object {
         /** The world a level's manifest names (its world_id); Deep Impact if it names none we know. */
@@ -69,7 +72,10 @@ object Campaign {
         CampaignLevel(2, "Void", World.VOID, Unlock.Complete(1), "levels/level-02"),
         CampaignLevel(3, "Overload", World.OVERLOAD, Unlock.StarsIn(2, 2), null),
         CampaignLevel(4, "Frostline", World.FROSTLINE, Unlock.Complete(3), null),
-        CampaignLevel(5, "Aftershock", World.AFTERSHOCK, Unlock.ThreeStarsAnywhere(), null)
+        CampaignLevel(5, "Aftershock", World.AFTERSHOCK, Unlock.ThreeStarsAnywhere(), null),
+        CampaignLevel(6, "Mirage", World.MIRAGE, Unlock.Complete(5), null),
+        CampaignLevel(7, "Reactor", World.REACTOR, Unlock.StarsIn(6, 2), null),
+        CampaignLevel(8, "Eclipse", World.ECLIPSE, Unlock.Complete(7), null)
     )
 
     /** The campaign: the levels in the game, then those the online catalogue has (see [merge]). */

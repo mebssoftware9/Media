@@ -449,7 +449,7 @@ def paint_skyline(p, rng):
 
 
 def paint_spires(p, rng, kind="crystal"):
-    """Crystal spires, mountains or ruins on the horizon, hazed into the glow."""
+    """Crystal spires, mountains, ruins or dunes on the horizon, hazed into the glow."""
     y0, y1 = LAYERS["far"]
     h = y1 - y0
     base = HORIZON - y0 + 30
@@ -464,12 +464,18 @@ def paint_spires(p, rng, kind="crystal"):
             centre = np.exp(-((x - W / 2) / 280) ** 2)
             ht = (90 + 260 * rng.random() ** 1.2) * (1 - 0.7 * centre) * (0.7 if row == 0 else 1)
             wd = (40 + 70 * rng.random()) if kind == "crystal" else (140 + 160 * rng.random())
+            if kind == "dune":
+                ht *= 0.55
+                wd = 320 + 280 * rng.random()
             lean = rng.normal(0, 0.12) if kind == "crystal" else 0
             u = (xx - x) / (wd / 2)
             top = base - ht
             prof = base - ht * np.clip(1 - np.abs(u + lean * (base - yy) / max(1, ht)), 0, 1) ** (1.0 if kind == "crystal" else 0.75)
             if kind == "ruin":
                 prof = np.where(np.abs(u) < 0.7, base - ht * (0.6 + 0.4 * (np.floor((u + 1) * 3) % 2)), base)
+            if kind == "dune":
+                # A dune: a smooth swell, steeper on its shaded side.
+                prof = base - ht * np.clip(1 - np.where(u < 0, u * 0.8, u * 1.25) ** 2, 0, 1) ** 1.6
             piece = ((yy >= prof) & (yy <= base + 20) & (np.abs(u) < 1.2)).astype(np.float32)
             m = np.maximum(m, piece)
             facet = np.where(piece > 0, np.where(u < 0, 1.0, 0.45), facet)
@@ -524,6 +530,27 @@ WORLDS = {
         cloud=["#3A0A22", "#9F1239", "#FB7185", "#FFE1E6"],
         rock=["#16040C", "#3D0E22", "#86283F"], grass=["#3A0A1E", "#FB7185"], leaf=["#9F1239", "#F43F5E", "#FFD1DA"],
         city=["#2A0614", "#5A1028"], windows=["#FDA4AF", "#FDE68A"], neon="#FB7185"),
+    "mirage": dict(
+        seed=606, far="dune",
+        sky=["#1C0716", "#5A1240", "#E0457B", "#FFB36B"], glow="#FFD08A", nebula=["#FF5FA2", "#FFB547"],
+        moon=None, moonglow="#FFD08A",
+        cloud=["#4A0F33", "#B83A6E", "#FF9DB5", "#FFE9D6"],
+        rock=["#1F0818", "#4E1838", "#A8486A"], grass=["#4A1430", "#FFB547"], leaf=["#C2416E", "#FF7AA8", "#FFE0B8"],
+        city=["#3A0E2A", "#8A2C52"], windows=["#FFD08A", "#FF9DB5"], neon="#FFB547"),
+    "reactor": dict(
+        seed=707, far="skyline",
+        sky=["#010A06", "#06301C", "#0F7A4E", "#4BFFB0"], glow="#9DFFC9", nebula=["#22D3EE", "#39FF88"],
+        moon=(250, 190, 44), moonglow="#9DFFC9",
+        cloud=["#06281A", "#0E6B48", "#5EEAD4", "#E6FFF4"],
+        rock=["#03120B", "#0B3322", "#1F7A55"], grass=["#08301E", "#39FF88"], leaf=["#047857", "#34D399", "#D1FAE5"],
+        city=["#041F14", "#0C4A33"], windows=["#39FF88", "#67E8F9"], neon="#39FF88"),
+    "eclipse": dict(
+        seed=808, far="mountain",
+        sky=["#020208", "#0A0C22", "#2A2448", "#C99A4A"], glow="#FFD27A", nebula=["#3B3F8F", "#B8862E"],
+        moon=None, moonglow="#FFE3A3",
+        cloud=["#0B0C1E", "#2B2950", "#8C7A5A", "#FFF1D0"],
+        rock=["#04040C", "#141532", "#3D3A66"], grass=["#101030", "#FFD27A"], leaf=["#6B5A2E", "#E0B75A", "#FFF3D1"],
+        city=["#06061A", "#1A1A3D"], windows=["#FFE3A3", "#FFFFFF"], neon="#FFD27A"),
 }
 
 
@@ -535,7 +562,7 @@ def paint(world_id):
     if p["far"] == "skyline":
         far = paint_skyline(p, rng)
     else:
-        far = paint_spires(p, rng, "crystal" if p["far"] == "crystal" else ("ruin" if p["far"] == "ruin" else "mountain"))
+        far = paint_spires(p, rng, p["far"] if p["far"] in ("crystal", "ruin", "dune") else "mountain")
     sides = paint_sides(p, rng)
     clouds = paint_clouds(p, rng)
     d = f"{OUT}/{world_id}"

@@ -13,6 +13,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -200,6 +202,9 @@ class Arena(val world: World, private val density: Float, seed: Long = 11L, priv
             World.OVERLOAD -> drawTurbine(ds, w, vx, vy, s, L)
             World.FROSTLINE -> drawCrystals(ds, w, vx, vy, s, L)
             World.AFTERSHOCK -> drawShards(ds, w, vx, vy, s, L)
+            World.MIRAGE -> drawSun(ds, w, vx, vy, s, L)
+            World.REACTOR -> drawReactor(ds, w, vx, vy, s, L)
+            World.ECLIPSE -> drawEclipse(ds, w, vx, vy, s, L)
         }
         drawBeams(ds, w, h, vx, vy, s, L)
         drawStage(ds, w, vx, vy, s, L)
@@ -346,6 +351,65 @@ class Arena(val world: World, private val density: Float, seed: Long = 11L, priv
                 drawPath(path, lerp(primary, secondary, k / 3f).copy(alpha = (0.5f + 0.3f * s.beat) * L), style = Stroke(dp(3f), cap = StrokeCap.Round))
             }
         }
+    }
+
+    /** Mirage: a low sun, solid above and slatted below, the slats drifting down. */
+    private fun drawSun(ds: DrawScope, w: Float, vx: Float, vy: Float, s: ArenaSignal, L: Float) = with(ds) {
+        val R = min(w * 0.40f, vy * 0.8f) * 0.62f
+        val cy = vy - R * 0.42f
+        glows.draw(this, vx, cy, R * 2.1f, R * 1.6f, world.secondary, (0.18f + 0.25f * s.low) * L)
+        val r = R * (1f + 0.02f * s.beat)
+        val brush = Brush.verticalGradient(listOf(secondary.copy(alpha = 0.95f * L), primary.copy(alpha = 0.9f * L)), startY = cy - R, endY = cy + R)
+        clipRect(vx - r, cy - r, vx + r, cy) { drawCircle(brush, r, Offset(vx, cy)) }
+        val n = 6
+        val step = R / n
+        val drift = (t * 0.35f) % 1f
+        for (i in -1 until n) {
+            val top = max(cy, cy + (i + drift) * step)
+            val gap = step * (0.12f + 0.5f * max(0f, i + drift) / n)
+            val bottom = min(cy + (i + 1 + drift) * step - gap, vy)
+            if (bottom > top) clipRect(vx - r, top, vx + r, bottom) { drawCircle(brush, r, Offset(vx, cy)) }
+        }
+    }
+
+    /** Reactor: a hexagonal core in three turning rings, beating. */
+    private fun drawReactor(ds: DrawScope, w: Float, vx: Float, vy: Float, s: ArenaSignal, L: Float) = with(ds) {
+        val R = min(w * 0.36f, vy * 0.78f)
+        val cy = vy - R * 0.42f
+        glows.draw(this, vx, cy, R * 1.3f, R * 1.05f, world.primary, (0.18f + 0.28f * s.low) * L)
+        for (k in 0 until 3) {
+            rotate(k * 60f + t * (8f + 5f * k), Offset(vx, cy)) {
+                drawOval(
+                    lerp(primary, secondary, k / 2f).copy(alpha = (0.45f + 0.35f * s.mid) * L),
+                    Offset(vx - R * 0.8f, cy - R * 0.26f), Size(R * 1.6f, R * 0.52f), style = Stroke(dp(2.4f))
+                )
+            }
+        }
+        polygon(this, vx, cy, R * (0.26f + 0.05f * s.beat), 6, t * 0.4f, primary.copy(alpha = 0.85f * L), dp(2.6f))
+        glows.draw(this, vx, cy, R * 0.42f, world.primary, (0.3f + 0.5f * s.beat + 0.2f * s.hit) * L)
+        drawCircle(secondary.copy(alpha = (0.5f + 0.5f * s.beat) * L), R * 0.08f, Offset(vx, cy))
+    }
+
+    /** Eclipse: a black sun, its corona the song's bands all round it. */
+    private fun drawEclipse(ds: DrawScope, w: Float, vx: Float, vy: Float, s: ArenaSignal, L: Float) = with(ds) {
+        val R = min(w * 0.38f, vy * 0.8f)
+        val cy = vy - R * 0.45f
+        val r0 = R * 0.34f
+        glows.draw(this, vx, cy, R * 1.2f, R, world.primary, (0.16f + 0.22f * s.low) * L)
+        val rays = barsN * 2
+        for (i in 0 until rays) {
+            val v = bars[i % barsN]
+            val a = 2f * PI.toFloat() * i / rays + t * 0.05f
+            val l = R * (0.08f + 0.42f * v)
+            drawLine(
+                lerp(primary, secondary, v).copy(alpha = (0.25f + 0.55f * v) * L),
+                Offset(vx + cos(a) * r0 * 1.05f, cy + sin(a) * r0 * 1.05f), Offset(vx + cos(a) * (r0 + l), cy + sin(a) * (r0 + l)),
+                strokeWidth = dp(2.4f), cap = StrokeCap.Round
+            )
+        }
+        glows.draw(this, vx, cy, r0 * 1.6f, world.secondary, (0.35f + 0.4f * s.beat) * L)
+        drawCircle(deep.copy(alpha = min(1f, 0.4f + L)), r0, Offset(vx, cy))
+        drawCircle(secondary.copy(alpha = (0.6f + 0.4f * s.beat) * L), r0, Offset(vx, cy), style = Stroke(dp(2.2f)))
     }
 
     private fun polygon(ds: DrawScope, x: Float, y: Float, r: Float, n: Int, rot: Float, c: Color, stroke: Float) = with(ds) {

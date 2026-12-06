@@ -115,7 +115,7 @@ It does let you rehearse step 5 once.
 
 - the song (a WAV master is best; a good MP3 is fine);
 - its level number, title and world (`deep-impact`, `void`, `overload`,
-  `frostline` or `aftershock`);
+  `frostline`, `aftershock`, `mirage`, `reactor` or `eclipse`);
 - the artist credit;
 - confirmation that you have the rights to use it in the game.
 

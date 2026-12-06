@@ -241,6 +241,24 @@ class ScreenShots {
         shot("15-void-hard-advanced") { BoardAt(l, Difficulty.HARD, played(l, Difficulty.HARD, 166000f, 90), 166000f) }
     }
 
+    /** Online level [n] as if downloaded: its folder from online-levels/ in the app's files. */
+    private fun downloaded(n: Int): LoadedLevel {
+        File("../online-levels/level-%02d".format(n)).copyRecursively(Online.dir(context, n), overwrite = true)
+        Campaign.downloaded = Campaign.downloaded + n
+        return level(n)
+    }
+
+    private fun onlineBoard(name: String, n: Int, d: Difficulty, at: Float) {
+        val l = downloaded(n)
+        shot(name) { BoardAt(l, d, played(l, d, at, 40), at) }
+    }
+
+    // The online levels, each in its own world at a busy moment.
+    @Test fun aftershockPlay() = onlineBoard("19-aftershock-play", 5, Difficulty.NORMAL, 75000f)
+    @Test fun miragePlay() = onlineBoard("20-mirage-play", 6, Difficulty.NORMAL, 85000f)
+    @Test fun reactorPlay() = onlineBoard("21-reactor-hard", 7, Difficulty.HARD, 125000f)
+    @Test fun eclipsePlay() = onlineBoard("22-eclipse-hard", 8, Difficulty.HARD, 131000f)
+
     @Test fun levelsWithVoidOpen() { finishedLevel01(); shot("16-levels-void-open") { LevelsScreen(onOpen = {}, onTab = {}) } }
 
     @Test fun homeNextVoid() { finishedLevel01(); shot("17-home-next-void", 1200) { HomeScreen(onPlay = { _, _ -> }, onTab = {}) } }

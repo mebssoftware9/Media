@@ -13,6 +13,7 @@ import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -421,6 +422,12 @@ class LevelMaker {
         private val busyUntil = DoubleArray(2)
         /** Kick lanes by beat of the bar: alternate thumbs, outer and inner; mirrored every other phrase. */
         private val beatLanes = arrayOf(intArrayOf(1, 2, 0, 3), intArrayOf(2, 1, 3, 0))
+        /**
+         * Hard on a song so quick the orb crosses one column an eighth (over ~135 BPM): the
+         * beats walk the columns and each eighth steps towards the next beat, a sweep the
+         * path can follow. Kick lanes as above would leave it weaving in the middle two.
+         */
+        private val walkLanes = arrayOf(intArrayOf(0, 2, 3, 1), intArrayOf(3, 1, 0, 2))
 
         fun notes(): List<N> {
             for (s in plan.sections) for (bar in s.from until s.until) write(s, bar)
@@ -461,20 +468,27 @@ class LevelMaker {
         private fun write(s: Section, bar: Int) {
             val pb = bar - s.from                  // bar within the section
             val phrase = bar / 8
-            val lanes = beatLanes[phrase % 2]
+            val beatLen = grid.at(bar, 4) - grid.at(bar, 0)
+            val walk = d == Difficulty.HARD && beatLen / 2 * HopPath.columnsPerSecond(d) / 1000 < 2
+            val lanes = (if (walk) walkLanes else beatLanes)[phrase % 2]
             val kickNeed = 0.3f
             val midNeed = 0.35f
             val hatNeed = 0.4f
-            val beatLen = grid.at(bar, 4) - grid.at(bar, 0)
             fun kickOn(beat: Int, alsoGrid: Boolean = false) {
                 val t = hit(bar, beat * 4, kick, kickNeed) ?: (if (alsoGrid) grid.at(bar, beat * 4) else null) ?: return
                 add(t, lanes[beat], 'k')
             }
             fun offbeat(step: Int) {
                 val t = hit(bar, step, song.mid, midNeed) ?: hit(bar, step, song.high, hatNeed) ?: return
-                // The thumb that did not play the beat before.
                 val before = lanes[step / 4]
-                val lane = if (hand(before) == 0) (if (before == 0) 3 else 2) else (if (before == 3) 0 else 1)
+                val lane = if (walk) {
+                    // One column towards the next beat.
+                    val next = if (step / 4 < 3) lanes[step / 4 + 1] else walkLanes[((bar + 1) / 8) % 2][0]
+                    before + (next - before).sign
+                } else {
+                    // The thumb that did not play the beat before.
+                    if (hand(before) == 0) (if (before == 0) 3 else 2) else (if (before == 3) 0 else 1)
+                }
                 add(t, lane, 'm')
             }
             fun hold(beat: Int, beats: Double, lane: Int) {
@@ -568,6 +582,8 @@ class LevelMaker {
                 if (out.any { it.lane == n.lane && n.time - max(it.time, it.time + it.len) < 120 }) continue
                 // Two notes a hair apart read as a mistake: together is a double, apart is 100 ms or more.
                 if (out.any { abs(n.time - it.time) in 1f..100f }) continue
+                // Together stays together written to the whole millisecond: else it would be a flam.
+                if (out.any { abs(n.time - it.time) < 1f && n.time.roundToInt() != it.time.roundToInt() }) continue
                 // Together is one per thumb: a thumb cannot play two lanes at once.
                 if (out.any { abs(n.time - it.time) < 1f && (it.lane < 2) == (n.lane < 2) }) continue
                 out.add(n)

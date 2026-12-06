@@ -56,6 +56,9 @@ from the first launch; the next levels arrive as downloads.
 | 03 | Overload | 2 stars in Level 02 |
 | 04 | Frostline | Complete Level 03 |
 | 05 | Aftershock | 3 stars in any level |
+| 06 | Mirage | Complete Level 05 |
+| 07 | Reactor | 2 stars in Level 06 |
+| 08 | Eclipse | Complete Level 07 |
 
 Each difficulty is its own chart with its own best. Daily challenges (three
 a day from: 90% accuracy, a 100 combo, no misses, 50 Perfects, a Hard

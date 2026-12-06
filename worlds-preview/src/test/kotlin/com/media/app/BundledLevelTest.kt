@@ -197,3 +197,15 @@ class Level03Test : BundledLevelTest("level-03", 3, "Overload", World.OVERLOAD, 
 
 /** Level 04: online, Punchy Four-on-the-Floor at 126 BPM, the beat followed as it speeds up a little. */
 class Level04Test : BundledLevelTest("level-04", 4, "Frostline", World.FROSTLINE, 125f..127.5f, online = true)
+
+/** Level 05: online, Impact Groove at 130.8 BPM, its beat followed, notes on its click. */
+class Level05Test : BundledLevelTest("level-05", 5, "Aftershock", World.AFTERSHOCK, 130f..131.5f, online = true)
+
+/** Level 06: online, Bounce & Desire at 96 BPM after a beatless intro, notes on its click. */
+class Level06Test : BundledLevelTest("level-06", 6, "Mirage", World.MIRAGE, 95.5f..96.5f, online = true)
+
+/** Level 07: online, Controlled Impact at 144 BPM (its 3-3-2 bass is not the beat: the hats are). */
+class Level07Test : BundledLevelTest("level-07", 7, "Reactor", World.REACTOR, 143.5f..144.5f, online = true)
+
+/** Level 08: online, the second take of Controlled Impact, 155.5 BPM drifting up a little. */
+class Level08Test : BundledLevelTest("level-08", 8, "Eclipse", World.ECLIPSE, 154.5f..156.5f, online = true)
