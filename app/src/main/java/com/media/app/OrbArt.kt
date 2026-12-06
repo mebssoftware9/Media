@@ -168,34 +168,41 @@ object OrbArt {
         shine(this, c, r, a, 0.7f)
     }
 
+    private val mirror = arrayOf(Color.White, Color(0xFFE4E4F0), Color(0xFF9EF2FF), Color(0xFFFFB8F0), Color(0xFFC9B3FF), Color.White)
+
     private fun disco(ds: DrawScope, c: Offset, r: Float, a: Float, t: Float, glow: Color) = with(ds) {
-        body(this, c, r, a, 0xFFF5F5F5, 0xFFA3A3A3, 0xFF404040)
+        // Dark grout between the mirrors; each mirror catching a light of its own as the ball turns.
+        body(this, c, r, a, 0xFF52525B, 0xFF27272A, 0xFF09090B)
         clipPath(clip) {
             val rows = 11
             val cols = 14
-            val tick = floor(t * 8f).toInt()
+            val tick = floor(t * 6f).toInt()
             for (j in 0 until rows) {
                 val phi = (j - (rows - 1) / 2f) * (PI.toFloat() / (rows + 1))
                 val y = c.y + sin(phi) * r
-                val h = r * (PI.toFloat() / (rows + 1)) * cos(phi) * 0.88f
+                val h = r * (PI.toFloat() / (rows + 1)) * cos(phi) * 0.84f
                 for (k in 0 until cols) {
                     val th = k * 2f * PI.toFloat() / cols + t * 0.6f
                     val front = cos(th)
                     if (front <= 0.05f) continue
                     val x = c.x + sin(th) * cos(phi) * r
-                    val w = r * (2f * PI.toFloat() / cols) * cos(phi) * front * 0.88f
-                    val hash = ((j * 73 + k * 151 + tick * 37) * 2654435761L ushr 7).toInt() and 255
-                    val b = 0.35f + 0.65f * (hash / 255f) * front
-                    val col = lerp(lerp(Color(0xFF52525B), Color.White, b), glow, 0.15f)
-                    drawRect(col.copy(alpha = a), Offset(x - w / 2f, y - h / 2f), Size(w, h))
-                    if (hash > 246) {
-                        drawLine(Color.White.copy(alpha = a), Offset(x - r * 0.18f, y), Offset(x + r * 0.18f, y), r * 0.03f)
-                        drawLine(Color.White.copy(alpha = a), Offset(x, y - r * 0.18f), Offset(x, y + r * 0.18f), r * 0.03f)
+                    val w = r * (2f * PI.toFloat() / cols) * cos(phi) * front * 0.84f
+                    val hash = (((j * 73 + k * 151 + tick * 37) * 2654435761L) ushr 9).toInt() and 255
+                    // Lit from up left: brighter there, darker round the edge.
+                    val lit = (0.75f + 0.5f * (-(x - c.x) / r * 0.5f - (y - c.y) / r * 0.6f)).coerceIn(0.25f, 1.2f) * (0.5f + 0.5f * front)
+                    val b = (lit * (0.7f + 0.5f * hash / 255f)).coerceIn(0f, 1f)
+                    val col = lerp(Color(0xFF4A4A5C), mirror[hash % mirror.size], b)
+                    drawRect(lerp(col, glow, 0.1f).copy(alpha = a), Offset(x - w / 2f, y - h / 2f), Size(w, h))
+                    if (hash > 244) {
+                        drawCircle(Color.White.copy(alpha = 0.5f * a), r * 0.09f, Offset(x, y))
+                        drawLine(Color.White.copy(alpha = a), Offset(x - r * 0.2f, y), Offset(x + r * 0.2f, y), r * 0.03f)
+                        drawLine(Color.White.copy(alpha = a), Offset(x, y - r * 0.2f), Offset(x, y + r * 0.2f), r * 0.03f)
                     }
                 }
             }
         }
-        drawCircle(Color.White.copy(alpha = 0.7f * a), r, c, style = Stroke(r * 0.05f))
+        drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.45f), Color.Transparent), Offset(c.x - r * 0.4f, c.y - r * 0.45f), r * 0.6f), r, c, alpha = a)
+        drawCircle(Color.White.copy(alpha = 0.6f * a), r, c, style = Stroke(r * 0.04f))
     }
 
     private fun pulse(ds: DrawScope, c: Offset, r: Float, a: Float, beat: Float, rim: Color, glow: Color) = with(ds) {

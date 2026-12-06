@@ -226,7 +226,7 @@ fun PlayerBar(progress: Progress, onCoins: (() -> Unit)?) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Label("Player level", color = Ink.Dim)
-            Text("$into / $need XP", style = Type.Number.copy(fontSize = 17.sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+            Text("$into / $need XP", style = Type.Number.copy(fontSize = 15.sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
             Spacer(Modifier.height(3.dp))
             Meter(into.toFloat() / need, Modifier.width(96.dp), height = 5.dp)
         }
