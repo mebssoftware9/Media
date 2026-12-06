@@ -152,6 +152,8 @@ dependencies {
     implementation("com.google.android.gms:play-services-ads:25.5.0")
     // The consent form Google requires in the EEA, the UK and Switzerland.
     implementation("com.google.android.ump:user-messaging-platform:4.0.0")
+    // Google Play in-app updates (Updates.kt): a newer release is offered in the game.
+    implementation("com.google.android.play:app-update:2.1.0")
     // The song, and the clock the notes are judged against.
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-common:1.4.1")

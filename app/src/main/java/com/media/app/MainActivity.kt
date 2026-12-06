@@ -14,6 +14,15 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +49,7 @@ import androidx.core.view.WindowCompat
 
 class MainActivity : ComponentActivity() {
     private var launch by mutableStateOf<DebugLaunch?>(null)
+    private lateinit var updates: Updates
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
@@ -65,12 +75,25 @@ class MainActivity : ComponentActivity() {
         launch = DebugLaunch.from(intent)
         // Rewarded ads: the consent form where one is needed, then the first ad.
         Ads.start(this)
+        // A newer version on Google Play: offered here (not when a test drives the game).
+        updates = Updates(this)
+        if (launch == null) updates.check()
         setContent {
             LightIcons()
             GameTheme {
-                Box(Modifier.fillMaxSize().background(Ink.Ground)) { GameApp(launch) }
+                Box(Modifier.fillMaxSize().background(Ink.Ground)) { GameApp(launch, updates) }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (launch == null) updates.resume()
+    }
+
+    override fun onDestroy() {
+        updates.close()
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -124,7 +147,7 @@ private sealed interface Screen {
 }
 
 @Composable
-private fun GameApp(launch: DebugLaunch?) {
+private fun GameApp(launch: DebugLaunch?, updates: Updates? = null) {
     val context = LocalContext.current
     val progress = remember { Progress.get(context) }
     var plays by remember { mutableIntStateOf(0) }
@@ -194,5 +217,24 @@ private fun GameApp(launch: DebugLaunch?) {
         }
         Screen.Calibrate -> CalibrateScreen(onBack = { tab(Tab.SETTINGS) })
         is Screen.Orbs -> OrbsScreen(onBack = { tab(s.from) })
+    }
+    // A downloaded update waits for the menus, never interrupting a run.
+    if (updates != null && updates.ready && screen is Screen.Tabbed) {
+        Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 84.dp, start = 16.dp, end = 16.dp), contentAlignment = Alignment.BottomCenter) {
+            UpdateReady(onRestart = updates::restart)
+        }
+    }
+}
+
+@Composable
+private fun UpdateReady(onRestart: () -> Unit) {
+    Panel(Modifier.fillMaxWidth(), accent = Ink.Good, padding = 12.dp, corner = 20.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                Text("Update ready", style = Type.Strong)
+                Text("Restart to play the new version.", style = Type.Small.copy(color = Ink.Dim))
+            }
+            GlowButton("Restart", height = 44.dp, colors = listOf(Color(0xFF10B981), Ink.Good), onClick = onRestart)
+        }
     }
 }
