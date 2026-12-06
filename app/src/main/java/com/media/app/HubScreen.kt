@@ -61,7 +61,7 @@ fun HubScreen(onTab: (Tab) -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 Label("Player hub", color = Ink.Cyan, style = Type.LabelBig)
                 Spacer(Modifier.height(4.dp))
-                Text("Your music universe", style = Type.Title)
+                Text("YOUR MUSIC UNIVERSE", style = Type.Title)
                 Spacer(Modifier.height(14.dp))
                 StatsGrid(progress)
                 Spacer(Modifier.height(16.dp))

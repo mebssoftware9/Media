@@ -43,10 +43,11 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -352,10 +353,16 @@ private fun GradientIcon(icon: ImageVector, colors: List<Color>, size: androidx.
     Icon(
         icon, contentDescription = description, tint = Color.White,
         modifier = Modifier.size(size)
-            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
             .drawWithCache {
+                // The icon in a layer of its own, then the gradient kept only where the icon is.
                 val b = Brush.verticalGradient(colors)
-                onDrawWithContent { drawContent(); drawRect(b, blendMode = BlendMode.SrcAtop) }
+                val layer = Paint()
+                onDrawWithContent {
+                    drawIntoCanvas { it.saveLayer(Rect(Offset.Zero, this.size), layer) }
+                    drawContent()
+                    drawRect(b, blendMode = BlendMode.SrcIn)
+                    drawIntoCanvas { it.restore() }
+                }
             }
     )
 }

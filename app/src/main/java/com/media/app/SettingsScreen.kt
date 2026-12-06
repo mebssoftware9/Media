@@ -87,7 +87,7 @@ fun SettingsScreen(onCalibrate: () -> Unit, onTab: (Tab) -> Unit) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
                 Label("Your game", color = Ink.Cyan, style = Type.LabelBig)
                 Spacer(Modifier.height(4.dp))
-                Text("Settings", style = Type.Hero)
+                Text("SETTINGS", style = Type.Hero)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Group("Gameplay") {
@@ -161,6 +161,7 @@ private fun Setting(title: String, sub: String, control: @Composable () -> Unit)
 }
 
 /** A volume, 0..1, as a slider with its percentage. [onDone]: when the finger lifts. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun Level(title: String, sub: String, value: Float, onDone: (() -> Unit)? = null, onChange: (Float) -> Unit) {
     Column {
@@ -173,7 +174,19 @@ private fun Level(title: String, sub: String, value: Float, onDone: (() -> Unit)
         }
         Slider(
             value = value, onValueChange = { onChange((it * 20).roundToInt() / 20f) }, onValueChangeFinished = onDone,
-            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Ink.Electric, inactiveTrackColor = Ink.Raised, activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent)
+            thumb = {
+                Box(
+                    Modifier.size(24.dp).neonGlow(Ink.Magenta, 12.dp, 0.9f, 7.dp).clip(CircleShape)
+                        .background(Brush.radialGradient(listOf(Color.White, Color(0xFFFFD6F6))))
+                        .border(2.dp, Ink.Magenta, CircleShape)
+                )
+            },
+            track = {
+                // The glossy gradient up to the value, the dark groove after it.
+                Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFF1A1550)).border(1.dp, Ink.Violet.copy(alpha = 0.35f), RoundedCornerShape(4.dp))) {
+                    Box(Modifier.fillMaxWidth(value.coerceIn(0f, 1f)).height(8.dp).clip(RoundedCornerShape(4.dp)).background(Brush.horizontalGradient(Ink.Glossy)))
+                }
+            }
         )
     }
 }
@@ -204,7 +217,7 @@ private fun Toggle(label: String, on: Boolean, sub: String? = null, onChange: (B
         }
         Switch(
             checked = on, onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Ink.Electric, uncheckedThumbColor = Ink.Dim, uncheckedTrackColor = Ink.Raised, uncheckedBorderColor = Ink.Line)
+            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Ink.Magenta, uncheckedThumbColor = Ink.Dim, uncheckedTrackColor = Ink.Raised, uncheckedBorderColor = Ink.Line)
         )
     }
 }
@@ -297,7 +310,7 @@ fun CalibrateScreen(onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = onBack)
             Spacer(Modifier.width(12.dp))
-            Text("Tap test", style = Type.Title)
+            Text("TAP TEST", style = Type.Title)
         }
         Spacer(Modifier.height(12.dp))
         Text(

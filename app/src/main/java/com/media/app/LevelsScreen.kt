@@ -76,7 +76,7 @@ fun LevelsScreen(onOpen: (CampaignLevel) -> Unit, onTab: (Tab) -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Label("Campaign", color = Ink.Cyan, style = Type.LabelBig)
                     Spacer(Modifier.height(4.dp))
-                    Text("Levels", style = Type.Hero)
+                    Text("LEVELS", style = Type.Hero)
                 }
                 StatChip(Icons.Rounded.Star, "${Campaign.totalStars(progress)} / ${Campaign.levels.size * 3}", Ink.Gold)
             }
