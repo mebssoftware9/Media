@@ -205,6 +205,8 @@ frames with the real Board, HUD and menus, and
 `tools/make_store_assets.py` (ffmpeg, Pillow) adds each level's song and
 writes `store/screenshots/`, `store/feature_graphic.png` and
 `store/video/` (9:16 and 16:9). The icon is `tools/make_icon.py`.
+The listing's words are in `store/listing/en-US/` (title, short and full
+description, release notes by version code).
 
 ```bash
 ./gradlew :app:testDebugUnitTest -Pvia.store=1 --tests '*StoreAssets*'
