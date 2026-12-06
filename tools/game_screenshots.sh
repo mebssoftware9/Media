@@ -217,11 +217,24 @@ wait_log "ready:" "$READY" 90 || echo "::warning::Level 01 (lose) did not load"
 wait_log "lost:" "$LOST" 90 || echo "::warning::the run was not lost"
 sleep 3
 shot 22b-lose
+TAKEN=$(logcount "taken up:")
 tap "Try again" || echo "::warning::no Try again on the lose screen"
 sleep 7
 shot 22c-try-again
-TAKEN=$(logcount "taken up:")
-[ "$TAKEN" -gt 0 ] && { sleep 1; shot 22d-taken-up fast; } || echo "The ad is up (the run goes on once it is watched)"
+# A test ad grants its reward in a few seconds: then Back (or its close
+# button, top right) shuts it and the run is taken up again.
+if [ "$(logcount "taken up:")" -le "$TAKEN" ]; then
+  sleep 8
+  adb shell input keyevent 4
+  sleep 2
+  [ "$(logcount "taken up:")" -le "$TAKEN" ] && adb shell input tap 1019 191
+fi
+if wait_log "taken up:" "$TAKEN" 20; then
+  sleep 1; shot 22d-taken-up fast
+  sleep 5; shot 22e-playing-again fast
+else
+  echo "::warning::the run was not taken up again"; shot 22d-not-taken-up
+fi
 
 echo "== home after the run"
 alive "home after the run"
