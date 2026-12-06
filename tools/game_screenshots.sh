@@ -130,8 +130,13 @@ adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 # The phone's log, streamed as it happens: kept even if the emulator dies.
 "$ADB" logcat -v threadtime > "$DBG/logcat-live.txt" 2>/dev/null &
+WATCHERS=$!
 # The host's memory every 15 s, for the same reason.
 ( while sleep 15; do echo "$(date +%T) $(free -m | awk '/Mem:/ {print "used " $3 " MB, free " $4 " MB, available " $7 " MB"}')"; done ) > "$DBG/host-memory.txt" 2>&1 &
+WATCHERS="$WATCHERS $!"
+# Both run until the script ends. Never a bare `wait` below: it would wait
+# for them too, for ever (it held a run for an hour once).
+trap 'kill $WATCHERS 2>/dev/null' EXIT
 
 echo "== home, a first-time player"
 start
@@ -238,6 +243,9 @@ alive "settings and the tap test"
 start --es screen settings
 sleep 5
 shot 28-settings
+# The tap test is below the first screenful.
+adb shell input swipe 540 1900 540 700 400
+sleep 2
 tap "Measure with a tap test" && sleep 2 && shot 29-tap-test
 
 echo "== level 01, Easy, played with taps"
@@ -247,12 +255,14 @@ start --es screen play --ei level 1 --es diff easy
 wait_log "ready:" "$READY" 90 || echo "::warning::Level 01 (Easy) did not load"
 sleep 6
 # Tap the four lanes in turn at the line, about on the beat (126 BPM).
+TAPS=""
 for i in $(seq 1 24); do
   case $((i % 4)) in 0) X=175;; 1) X=420;; 2) X=660;; 3) X=905;; esac
   adb shell input tap $X 2060 &
+  TAPS="$TAPS $!"
   sleep 0.476
 done
-wait
+wait $TAPS
 shot 30-taps fast
 # Back pauses a run; Quit leaves it (a second Back would too).
 adb shell input keyevent 4
