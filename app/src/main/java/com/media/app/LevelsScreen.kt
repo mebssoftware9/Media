@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -271,7 +272,11 @@ fun LevelScreen(level: CampaignLevel, onPlay: (Difficulty) -> Unit, onBack: () -
             }
         }
         Column(Modifier.padding(horizontal = 20.dp)) {
-            Label("Level ${level.code}  ·  ${level.world.look}", color = Ink.ElectricBright, style = Type.LabelBig)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("Level ${level.code}", color = Ink.ElectricBright, style = Type.LabelBig)
+                Spacer(Modifier.width(10.dp))
+                Text(level.world.look, style = Type.Small.copy(color = Ink.Dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Spacer(Modifier.height(6.dp))
             Text(level.title.uppercase(), style = Type.Display.copy(letterSpacing = 0.02.em))
             Spacer(Modifier.height(6.dp))

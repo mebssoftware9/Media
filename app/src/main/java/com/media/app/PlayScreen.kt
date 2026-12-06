@@ -383,12 +383,18 @@ internal fun Hud(level: LoadedLevel, diff: Difficulty, run: Run, chart: Chart, t
     @Suppress("UNUSED_VARIABLE") val follow = tick
     val total = level.manifest.durationMs
     val now = nowMs().coerceIn(0f, total)
-    val shadow = Shadow(Color(0xAA000000), Offset(0f, 3f), 8f)
-    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val shadow = Shadow(Color(0xE60A0420), Offset(0f, 2f), 10f)
+    // A soft shade at the top keeps the numbers readable over a bright sky or moon.
+    Row(
+        Modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(0f to Color(0x990A0420), 0.65f to Color(0x400A0420), 1f to Color.Transparent))
+            .statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         RoundIcon(Icons.Rounded.Pause, "Pause", size = 44.dp, onClick = onPause)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.widthIn(min = 76.dp)) {
-            Text("SCORE", style = Type.Label.copy(color = Color.White.copy(alpha = 0.8f), fontSize = 10.sp, shadow = shadow))
+            Text("SCORE", style = Type.Label.copy(color = Color.White.copy(alpha = 0.9f), fontSize = 10.sp, shadow = shadow))
             Text(scoreText(run.score), style = Type.NumberBig.copy(fontSize = 22.sp, color = Color.White, shadow = shadow), maxLines = 1)
         }
         Spacer(Modifier.width(10.dp))
