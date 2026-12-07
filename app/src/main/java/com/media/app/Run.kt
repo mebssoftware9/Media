@@ -24,6 +24,13 @@ import kotlin.math.min
 //  again (rewind): back to just before a chosen moment, the tiles from there
 //  unplayed again, the score and the rest as they stood then, life full.
 //
+//  POWER builds up while playing: every landing charges the meter, a Perfect
+//  most, and a full meter gives a power-up. First SHIELDS, up to two held: a
+//  shield takes a miss for the player, the life and the combo as they were
+//  (the tile still counts as missed). With both held, a full meter starts
+//  FEVER instead: every point doubled for eight seconds. A rewarded video
+//  before a run can start it with both shields (giveShield).
+//
 //  In the hop (Hop.kt) the orb comes down on the beat by itself: a note is
 //  judged by where it lands (land), not when, so a hop run keeps no timing.
 //
@@ -62,8 +69,11 @@ object Milestones {
     fun reached(combo: Int): Int = combos.indexOf(combo)
 }
 
-/** What the screen shows for a judgement: drawn, felt, then forgotten. */
-class HitEvent(val lane: Int, val judgement: Judgement, val offsetMs: Float, val voice: Voice, val hold: Boolean)
+/** What the screen shows for a judgement: drawn, felt, then forgotten. [saved]: a miss a shield took. */
+class HitEvent(val lane: Int, val judgement: Judgement, val offsetMs: Float, val voice: Voice, val hold: Boolean, val saved: Boolean = false)
+
+/** A power-up, as it happens: a shield won, fever begun, a miss a shield took. */
+enum class Power { SHIELD, FEVER, SAVED }
 
 class Run(val chart: Chart, val diff: Difficulty) {
     val notes: List<Note> = chart.notes
@@ -109,10 +119,32 @@ class Run(val chart: Chart, val diff: Difficulty) {
     var continues = 0
         private set
 
+    /** The power meter, 0..1: landings fill it; full, it gives a power-up. */
+    var charge = 0f
+        private set
+    /** Shields held, 0..MAX_SHIELDS: each takes one miss. */
+    var shields = 0
+        private set
+    /** Misses the shields took. */
+    var saves = 0
+        private set
+    /** Song time fever ends; NaN when there is none. */
+    var feverUntilMs = Float.NaN
+        private set
+    /** Fever on at [nowMs]: points doubled, the meter resting. */
+    fun fever(nowMs: Float): Boolean = !feverUntilMs.isNaN() && nowMs < feverUntilMs
+    /** 1 as fever begins, 0 as it ends. */
+    fun feverLeft(nowMs: Float): Float = if (fever(nowMs)) ((feverUntilMs - nowMs) / FEVER_MS).coerceIn(0f, 1f) else 0f
+    var onPower: ((Power) -> Unit)? = null
+
+    /** A shield from outside the run (the rewarded start): up to MAX_SHIELDS. */
+    fun giveShield() { if (shields < MAX_SHIELDS) shields++ }
+
     /** The run as it stood before the first note at each note time: where a lost run can be taken up again. */
     private class Mark(
         val atMs: Float, val score: Long, val combo: Int, val maxCombo: Int, val counts: IntArray,
-        val early: Int, val late: Int, val offsetCount: Int, val valueSum: Float, val light: Float, val paceNext: Int
+        val early: Int, val late: Int, val offsetCount: Int, val valueSum: Float, val light: Float, val paceNext: Int,
+        val charge: Float, val shields: Int, val saves: Int, val feverUntilMs: Float
     )
     private val marks = ArrayList<Mark>()
 
@@ -178,7 +210,7 @@ class Run(val chart: Chart, val diff: Difficulty) {
         val until = min(atMs, n.endMs)
         while (holdTickMs[lane] + HOLD_TICK_MS <= until) {
             holdTickMs[lane] += HOLD_TICK_MS
-            addPoints(HOLD_TICK_POINTS, until)
+            addPoints(HOLD_TICK_POINTS, holdTickMs[lane])
         }
         holding[lane] = -1
         if (atMs >= n.endMs - HOLD_GRACE_MS) completeHold(lane, idx) else holdState[idx] = 3
@@ -201,7 +233,7 @@ class Run(val chart: Chart, val diff: Difficulty) {
                 val until = min(nowMs, n.endMs)
                 while (holdTickMs[l] + HOLD_TICK_MS <= until) {
                     holdTickMs[l] += HOLD_TICK_MS
-                    addPoints(HOLD_TICK_POINTS, nowMs)
+                    addPoints(HOLD_TICK_POINTS, holdTickMs[l])
                 }
                 if (nowMs >= n.endMs) { holding[l] = -1; completeHold(l, h) }
             }
@@ -255,14 +287,22 @@ class Run(val chart: Chart, val diff: Difficulty) {
     private fun judge(idx: Int, j: Judgement, offset: Float, nowMs: Float, timed: Boolean = true) {
         val at = notes[idx].timeMs
         if (marks.isEmpty() || marks.last().atMs < at) {
-            marks.add(Mark(at, score, combo, maxCombo, counts.copyOf(), early, late, offsetCount, valueSum, light, paceNext))
+            marks.add(Mark(at, score, combo, maxCombo, counts.copyOf(), early, late, offsetCount, valueSum, light, paceNext, charge, shields, saves, feverUntilMs))
         }
         results[idx] = j
         counts[j.ordinal]++
         valueSum += j.value
         lastJudgedMs = nowMs
         val n = notes[idx]
-        if (j == Judgement.MISS) {
+        var saved = false
+        if (j == Judgement.MISS && shields > 0 && !lost) {
+            // A shield takes it: the combo and the life as they were.
+            shields--
+            saves++
+            saved = true
+            light = max(0f, light - 0.02f)
+            onPower?.invoke(Power.SAVED)
+        } else if (j == Judgement.MISS) {
             combo = 0
             light = max(0f, light - when (diff) { Difficulty.EASY -> 0.04f; Difficulty.NORMAL -> 0.06f; Difficulty.HARD -> 0.085f })
             life = max(0f, life - drain(diff))
@@ -277,14 +317,31 @@ class Run(val chart: Chart, val diff: Difficulty) {
             }
             light = min(1f, light + when (j) { Judgement.PERFECT -> 0.025f; Judgement.GREAT -> 0.018f; else -> 0.008f })
             addPoints(j.points, nowMs)
+            chargeUp(j, at)
         }
-        onEvent?.invoke(HitEvent(n.lane, j, offset, n.voice, false))
+        onEvent?.invoke(HitEvent(n.lane, j, offset, n.voice, false, saved))
+    }
+
+    /** A landing charges the meter; full, a shield (while fewer than MAX_SHIELDS are held) or fever. */
+    private fun chargeUp(j: Judgement, atMs: Float) {
+        if (fever(atMs)) return
+        charge += chargeFor(j, diff)
+        if (charge < 1f) return
+        charge = 0f
+        if (shields < MAX_SHIELDS) {
+            shields++
+            onPower?.invoke(Power.SHIELD)
+        } else {
+            feverUntilMs = atMs + FEVER_MS
+            onPower?.invoke(Power.FEVER)
+        }
     }
 
     /**
      * Takes a lost run up again from [atMs]: every note from the first at or
      * after it is unplayed again; the score, combo, counts and light are as
-     * they stood just before it; life is full.
+     * they stood just before it, the power meter, shields and fever too;
+     * life is full.
      */
     fun rewind(atMs: Float) {
         val k = marks.indexOfFirst { it.atMs >= atMs }
@@ -294,6 +351,7 @@ class Run(val chart: Chart, val diff: Difficulty) {
             m.counts.copyInto(counts)
             early = m.early; late = m.late; offsetCount = m.offsetCount; valueSum = m.valueSum
             light = m.light; paceNext = m.paceNext
+            charge = m.charge; shields = m.shields; saves = m.saves; feverUntilMs = m.feverUntilMs
             while (marks.size > k) marks.removeAt(marks.size - 1)
             for (i in notes.indices) if (notes[i].timeMs >= m.atMs) { results[i] = null; holdState[i] = 0 }
         }
@@ -313,9 +371,8 @@ class Run(val chart: Chart, val diff: Difficulty) {
     /** The combo's multiplier now. */
     val multiplier: Float get() = Milestones.multiplier(combo)
 
-    @Suppress("UNUSED_PARAMETER")
     private fun addPoints(p: Int, nowMs: Float) {
-        score += (p * multiplier).toLong()
+        score += (p * multiplier * (if (fever(nowMs)) 2f else 1f)).toLong()
     }
 
     /** The judgement counts in the blueprint's order: Perfect, Great, Good, Miss. */
@@ -327,6 +384,14 @@ class Run(val chart: Chart, val diff: Difficulty) {
     companion object {
         /** A miss's cost in life, from full: Easy survives eight tiles missed running, Normal six, Hard four. */
         fun drain(d: Difficulty): Float = when (d) { Difficulty.EASY -> 0.12f; Difficulty.NORMAL -> 0.16f; Difficulty.HARD -> 0.2f }
+
+        /** What a landing adds to the meter: about 30 Perfects fill it, 45 Greats; Easy fills a third faster. */
+        fun chargeFor(j: Judgement, d: Difficulty): Float {
+            val base = when (j) { Judgement.PERFECT -> 1f / 30f; Judgement.GREAT -> 1f / 45f; Judgement.GOOD -> 1f / 80f; Judgement.MISS -> 0f }
+            return base * (if (d == Difficulty.EASY) 1.35f else 1f)
+        }
+        const val MAX_SHIELDS = 2
+        const val FEVER_MS = 8000f
 
         const val PACE_POINTS = 21
         const val HOLD_GRACE_MS = 160f

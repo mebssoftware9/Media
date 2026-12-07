@@ -34,9 +34,10 @@ import kotlin.math.min
 //  check cannot reach Google (offline at launch) it is tried again, so a
 //  session that starts offline still gets its ads once the phone is back.
 //
-//  Rewarded (one unit, three places, all opt-in):
+//  Rewarded (one unit, four places, all opt-in):
 //    - Try again on the lose screen: the run goes on once the reward is
 //      earned; with no ad to show it is free, so no one is ever stuck.
+//    - Start with 2 shields, by Play (Progress.shieldBoost).
 //    - Double coins on the results.
 //    - Free coins in the orb shop, Coins.ADS_PER_DAY a day.
 //

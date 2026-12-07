@@ -325,6 +325,7 @@ fun LevelScreen(level: CampaignLevel, onPlay: (Difficulty) -> Unit, onBack: () -
         GlowButton("Play", Modifier.fillMaxWidth().padding(horizontal = 16.dp), icon = Icons.Rounded.PlayArrow, height = 62.dp, enabled = loaded != null, sound = Sound.PLAY) {
             onPlay(diff)
         }
+        ShieldStart(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp))
         Spacer(Modifier.height(14.dp))
     }
 }

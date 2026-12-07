@@ -204,7 +204,7 @@ class StoreAssets {
     @Test fun shot5() { val s = Stretch(5, Difficulty.NORMAL, OrbSkin.MAGMA); playShot("shot-5-aftershock", s, s.start + (s.end - s.start) * 0.45f) }
     @Test fun shot6() { seasoned(); shot("shot-6-home") { HomeScreen(onPlay = { _, _ -> }, onTab = {}, onOrbs = {}) } }
     @Test fun shot7() { seasoned(); shot("shot-7-levels") { LevelsScreen(onOpen = {}, onTab = {}) } }
-    @Test fun shot8() { seasoned(); shot("shot-8-orbs") { OrbsScreen(onBack = {}) } }
+    @Test fun shot8() { seasoned(); shot("shot-8-orbs") { OrbsScreen(onTab = {}) } }
 
     /** Play's feature graphic, at twice its 1024 x 500: a level in play, the title over its sky. */
     @Test @Config(qualifiers = "w1024dp-h500dp-xhdpi")
@@ -252,7 +252,7 @@ class StoreAssets {
                     key(seg) {
                         when {
                             seg < plays.size -> PlayView(plays[seg], at, frame)
-                            seg == plays.size -> OrbsScreen(onBack = {})
+                            seg == plays.size -> OrbsScreen(onTab = {})
                             else -> HomeScreen(onPlay = { _, _ -> }, onTab = {}, onOrbs = {})
                         }
                     }

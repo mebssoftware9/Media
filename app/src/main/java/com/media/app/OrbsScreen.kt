@@ -1,6 +1,5 @@
 package com.media.app
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -28,7 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.OndemandVideo
@@ -46,7 +43,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -111,19 +112,16 @@ fun OrbPreview(skin: OrbSkin, modifier: Modifier = Modifier, dim: Boolean = fals
 }
 
 @Composable
-fun OrbsScreen(onBack: () -> Unit) {
+fun OrbsScreen(onTab: (Tab) -> Unit) {
     val context = LocalContext.current
     val progress = remember { Progress.get(context) }
     @Suppress("UNUSED_VARIABLE") val follow = progress.version
     val p = progress.profile
     var focus by remember { mutableStateOf(progress.orb) }
-    BackHandler { onBack() }
 
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Ink.Midnight, Ink.Ground)))) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = onBack)
-                Spacer(Modifier.width(12.dp))
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Label("Collection", color = Ink.Cyan, style = Type.LabelBig)
                     Text("ORBS", style = Type.Title)
@@ -151,8 +149,28 @@ fun OrbsScreen(onBack: () -> Unit) {
                 )
                 Spacer(Modifier.height(20.dp))
             }
+            NavBar(Tab.ORBS, onTab)
         }
     }
+}
+
+/**
+ * The Orbs tab's icon: a ringed orb, the ring crossing in front of it
+ * (even-odd: where ring and orb overlap is cut away, so the ring reads).
+ */
+val OrbIcon: ImageVector by lazy {
+    ImageVector.Builder("Orb", 24.dp, 24.dp, 24f, 24f)
+        .addGroup(rotate = -24f, pivotX = 12f, pivotY = 12f)
+        .addPath(
+            addPathNodes(
+                "M5.6,12a6.4,6.4 0 1,0 12.8,0a6.4,6.4 0 1,0 -12.8,0Z" +
+                    "M0.8,12a11.2,3.7 0 1,0 22.4,0a11.2,3.7 0 1,0 -22.4,0Z" +
+                    "M3.1,12a8.9,2.0 0 1,0 17.8,0a8.9,2.0 0 1,0 -17.8,0Z"
+            ),
+            fill = SolidColor(Color.Black), pathFillType = PathFillType.EvenOdd
+        )
+        .clearGroup()
+        .build()
 }
 
 /** A rewarded video for coins, Coins.ADS_PER_DAY times a day. */

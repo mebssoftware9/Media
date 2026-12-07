@@ -181,6 +181,13 @@ class Board(
     private var shake = 0f
     private var popJ: Judgement? = null
     private var popAge = 9f
+    /** The judgement shown is a miss a shield took. */
+    private var popSaved = false
+    /** A power-up won (a shield, fever) and its banner's age, s. */
+    private var power: Power? = null
+    private var powerAge = 9f
+    /** Since a shield took a miss, s: its bubble bursting. */
+    private var savedAge = 9f
     private var milestone = -1
     private var milestoneAge = 9f
     /** Since the last landing that held, s: the orb's squash. */
@@ -226,7 +233,7 @@ class Board(
     var impactAt = Float.NaN; private set
 
     /** The moments that have a sound: the count-in, milestones, the finale. */
-    enum class Cue { COUNT, GO, MILESTONE, MILESTONE_BIG, FINALE, FULL_COMBO }
+    enum class Cue { COUNT, GO, MILESTONE, MILESTONE_BIG, FINALE, FULL_COMBO, SHIELD, FEVER, SAVED }
     var onCue: ((Cue) -> Unit)? = null
     private var lastCount = 0
     private var fullComboCued = false
@@ -275,6 +282,7 @@ class Board(
         resumeAt = handBackMs
         lastResumeCount = -9
         popJ = null; popAge = 9f
+        power = null; powerAge = 9f; savedAge = 9f
         milestone = -1; milestoneAge = 9f
         landAge = 9f; shake = 0f
         ringAge.fill(9f); sAge.fill(9f); trT.fill(Float.NaN)
@@ -283,7 +291,7 @@ class Board(
     /** A judgement from the run: the word for it, and the combo's milestones. */
     fun onEvent(e: HitEvent) {
         if (e.hold) return
-        popJ = e.judgement; popAge = 0f
+        popJ = e.judgement; popAge = 0f; popSaved = e.saved
         if (e.judgement == Judgement.MISS) return
         val m = Milestones.reached(run.combo)
         if (m >= 0) {
@@ -292,6 +300,23 @@ class Board(
             signal.burstAge = 0f; signal.burstTier = m + 1
             proj(hopper.x, 0f)
             sparks(px, py, 18, Ink.Gold)
+        }
+    }
+
+    /** A power-up from the run (Run.onPower): its banner and sparks, or a shield's bubble bursting. */
+    fun powered(p: Power) {
+        proj(hopper.x, 0f)
+        when (p) {
+            Power.SAVED -> {
+                savedAge = 0f
+                sparks(px, py - ORB_R * unit, 12, Ink.Cyan)
+                onCue?.invoke(Cue.SAVED)
+            }
+            Power.SHIELD, Power.FEVER -> {
+                power = p; powerAge = 0f
+                sparks(px, py - ORB_R * unit, 16, if (p == Power.SHIELD) Ink.Cyan else Ink.Gold)
+                onCue?.invoke(if (p == Power.SHIELD) Cue.SHIELD else Cue.FEVER)
+            }
         }
     }
 
@@ -316,7 +341,7 @@ class Board(
             sx[i] += svx[i] * dt; sy[i] += svy[i] * dt; svy[i] += dp(900f) * dt
         }
         for (i in 0 until ringN) if (ringAge[i] < 1f) ringAge[i] += dt
-        popAge += dt; milestoneAge += dt; landAge += dt
+        popAge += dt; milestoneAge += dt; landAge += dt; powerAge += dt; savedAge += dt
         shake = max(0f, shake - dt * 2.2f)
         signal.burstAge += dt
         signal.hit = max(0f, signal.hit - dt * 3f)
@@ -931,7 +956,29 @@ class Board(
         val ry = R * (1f - 0.18f * sq)
         val oy = cy + (R - ry)
         glows.draw(this, cx, oy, R * 3.2f, R * 3.2f, look.glow.toArgbInt(), (0.45f + 0.3f * signal.beat) * a)
+        // Fever: a hot aura beating round it.
+        if (run.fever(now)) {
+            glows.draw(this, cx, oy, R * 2.7f, R * 2.7f, Ink.Gold.toArgbInt(), (0.32f + 0.3f * signal.beat) * a)
+            glows.draw(this, cx, oy, R * 1.9f, R * 1.9f, Ink.Pink.toArgbInt(), (0.25f + 0.25f * signal.beat) * a)
+        }
         OrbArt.draw(this, orb, cx, oy, rx, ry, a, now / 1000f, signal.beat, look.accent, look.glow)
+        // Its shields: a glass bubble round it, a second ring for the second.
+        val held = run.shields
+        if (held > 0 && !under) {
+            val rr = R * 1.5f
+            glows.draw(this, cx, oy, rr * 1.25f, rr * 1.25f, Ink.Cyan.toArgbInt(), 0.14f * a)
+            drawCircle(Ink.Cyan.copy(alpha = (0.55f + 0.3f * signal.beat) * a), rr, Offset(cx, oy), style = Stroke(dp(2.2f)))
+            drawArc(
+                Color.White.copy(alpha = 0.7f * a), 200f, 50f, false,
+                Offset(cx - rr * 0.84f, oy - rr * 0.84f), Size(rr * 1.68f, rr * 1.68f), style = Stroke(dp(2f), cap = StrokeCap.Round)
+            )
+            if (held > 1) drawCircle(Color(0xFFB9F6FF).copy(alpha = 0.4f * a), rr * 1.17f, Offset(cx, oy), style = Stroke(dp(1.4f)))
+        }
+        // A shield taking a miss: its bubble bursts.
+        if (savedAge < 0.45f) {
+            val q = savedAge / 0.45f
+            drawCircle(Ink.Cyan.copy(alpha = (1f - q) * 0.9f * alpha), R * (1.5f + 1.7f * q), Offset(cx, oy), style = Stroke(dp(3f) * (1f - q) + dp(1f)))
+        }
         // Its heart, brighter as the combo climbs.
         val heart = (0.15f + 0.12f * signal.tier + 0.4f * signal.hit).coerceAtMost(0.9f)
         glows.draw(this, cx, oy, R * 0.9f, R * 0.9f, trail.toArgbInt(), heart * a * (if (orb == OrbSkin.MIDNIGHT) 1f else 0.6f))
@@ -981,6 +1028,21 @@ class Board(
                 drawCircle(col.copy(alpha = 0.6f * (1f - p)), dp(50f) + p * w * 0.45f, Offset(vx, mid), style = Stroke(dp(3f) * (1f - p) + dp(1f)))
             }
         }
+        // A power-up won: its name, and what it does.
+        val pw = power
+        if (pw != null && powerAge < 1.7f) {
+            val a = if (powerAge < 1.3f) min(1f, powerAge * 8f) else 1f - (powerAge - 1.3f) / 0.4f
+            val y = mid + dp(58f) - powerAge * dp(8f)
+            val (big, small, col) = when (pw) {
+                Power.SHIELD -> Triple("SHIELD +1", "takes your next miss", Ink.Cyan)
+                else -> Triple("FEVER ×2", "double points", Ink.Gold)
+            }
+            // Pale letters in the power's own glow: they read over the brightest clouds.
+            val pale = if (pw == Power.SHIELD) Color(0xFFD2FAFF) else Color(0xFFFFEDB0)
+            glows.draw(this, vx, y, dp(130f), dp(34f), col.toArgbInt(), 0.5f * a)
+            label(big, popStyle.copy(fontSize = 30.sp), vx, y, pale, a, glow = true)
+            label(small.uppercase(), labelStyle, vx, y + dp(28f), Color.White, a)
+        }
         // The judgement, over the orb.
         val j = popJ
         if (j != null && popAge < 0.5f && impactAt.isNaN()) {
@@ -988,7 +1050,11 @@ class Board(
             val scale = if (popAge < 0.08f) 1.15f - popAge * 1.5f else 1f
             proj(hopper.x, 0f)
             val y = planeY - unit * 1.75f - popAge * dp(16f)
-            label(j.label.uppercase() + if (j == Judgement.PERFECT) "!" else "", popStyle.copy(fontSize = (24f * scale).sp), px, y, Ink.judgement(j), a, glow = j == Judgement.PERFECT)
+            if (popSaved) {
+                glows.draw(this, px, y, dp(90f), dp(26f), Ink.Cyan.toArgbInt(), 0.45f * a)
+                label("SHIELDED!", popStyle.copy(fontSize = (24f * scale).sp), px, y, Color(0xFFD2FAFF), a, glow = true)
+            }
+            else label(j.label.uppercase() + if (j == Judgement.PERFECT) "!" else "", popStyle.copy(fontSize = (24f * scale).sp), px, y, Ink.judgement(j), a, glow = j == Judgement.PERFECT)
         }
         // Taking a lost run up again: 3, 2, 1 on the beats before the player has the orb, GO as they do.
         val rc = resumeAt

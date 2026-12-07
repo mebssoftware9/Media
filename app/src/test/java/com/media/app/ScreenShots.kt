@@ -103,7 +103,7 @@ class ScreenShots {
     }
 
     @Composable
-    private fun BoardAt(l: LoadedLevel, d: Difficulty, hop: Hopper, at: Float, hud: Boolean = true, handBack: Float = Float.NaN, orb: OrbSkin = OrbSkin.MIDNIGHT) {
+    private fun BoardAt(l: LoadedLevel, d: Difficulty, hop: Hopper, at: Float, hud: Boolean = true, handBack: Float = Float.NaN, orb: OrbSkin = OrbSkin.MIDNIGHT, moment: Pair<Float, (Board) -> Unit>? = null) {
         val density = LocalDensity.current
         val measurer = rememberTextMeasurer()
         val art = remember(l) { WorldArt.load(context, World.of(l.manifest.worldId)) }
@@ -115,7 +115,11 @@ class ScreenShots {
                 board.layout(size.width, size.height, top, bottom)
                 // Run the board's own clock up to the moment, so its lights are where they would be.
                 var t = at - 2500f
-                while (t < at) { board.step(1f / 60f, t, t >= 0f); t += 1000f / 60f }
+                var fired = false
+                while (t < at) {
+                    if (moment != null && !fired && t >= moment.first) { moment.second(board); fired = true }
+                    board.step(1f / 60f, t, t >= 0f); t += 1000f / 60f
+                }
                 board.step(1f / 60f, at, at >= 0f)
                 board.draw(this, at)
             }
@@ -261,13 +265,13 @@ class ScreenShots {
             .putInt("coins", coins).putBoolean("coinsGiven", true).putLong("xp", 40_000L).commit()
     }
 
-    @Test fun orbs() = shot("23-orbs", 1200) { OrbsScreen(onBack = {}) }
+    @Test fun orbs() = shot("23-orbs", 1200) { OrbsScreen(onTab = {}) }
 
     @Test fun orbsOwned() {
         rich(1500)
         val p = Progress.get(context)
         for (s in listOf(OrbSkin.SATURN, OrbSkin.FROST, OrbSkin.DISCO)) check(p.buy(s)) { "could not buy $s" }
-        shot("24-orbs-owned", 1200) { OrbsScreen(onBack = {}) }
+        shot("24-orbs-owned", 1200) { OrbsScreen(onTab = {}) }
     }
 
     /** The rewarded placements: 2x coins on Results, free coins in the orb shop. */
@@ -283,7 +287,51 @@ class ScreenShots {
 
     @Test fun orbsVideo() {
         Ads.pretendReady()
-        shot("29-orbs-video", 1200) { OrbsScreen(onBack = {}) }
+        shot("29-orbs-video", 1200) { OrbsScreen(onTab = {}) }
+    }
+
+    /** Power-ups: two shields held and a third filling, the banner as one is won. */
+    @Test fun powerShield() {
+        val l = level()
+        val at = 62400f
+        val hop = played(l, Difficulty.NORMAL, at, 1000)
+        shot("31-power-shield") { BoardAt(l, Difficulty.NORMAL, hop, at, moment = at - 450f to { b -> b.powered(Power.SHIELD) }) }
+    }
+
+    /** A shield taking a miss: its bubble bursting, SHIELDED over the orb. */
+    @Test fun powerSaved() {
+        val l = level()
+        val at = 62400f
+        val hop = played(l, Difficulty.NORMAL, at, 1000)
+        shot("32-power-saved") {
+            BoardAt(l, Difficulty.NORMAL, hop, at, moment = at - 160f to { b ->
+                b.onEvent(HitEvent(0, Judgement.MISS, 0f, Voice.KICK, false, saved = true)); b.powered(Power.SAVED)
+            })
+        }
+    }
+
+    /** Fever: the meter burning down, the orb's hot aura, the banner. */
+    @Test fun powerFever() {
+        val l = level()
+        val d = Difficulty.NORMAL
+        val path = HopPath.of(l.charts, d)
+        val hop = Hopper(path, Run(path.chart, d), d)
+        var t = -4000f
+        var started = Float.NaN
+        while (t < l.manifest.durationMs) {
+            hop.place(hop.ideal(t)); hop.step(t); hop.run.update(t)
+            if (started.isNaN() && hop.run.fever(t)) started = t
+            if (!started.isNaN() && t >= started + 900f) break
+            t += 8f
+        }
+        check(hop.run.fever(t)) { "no fever" }
+        shot("33-power-fever") { BoardAt(l, d, hop, t, moment = started to { b -> b.powered(Power.FEVER) }) }
+    }
+
+    /** The rewarded start by Play, with a video loaded. */
+    @Test fun homeShieldStart() {
+        Ads.pretendReady()
+        shot("34-home-shield-start", 1200) { HomeScreen(onPlay = { _, _ -> }, onTab = {}) }
     }
 
     @Test fun saturnPlay() { val l = level(1); shot("25-orb-saturn") { BoardAt(l, Difficulty.NORMAL, played(l, Difficulty.NORMAL, 52000f, 40), 52000f, orb = OrbSkin.SATURN) } }

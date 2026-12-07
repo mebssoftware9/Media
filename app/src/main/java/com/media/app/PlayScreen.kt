@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Pause
@@ -211,7 +213,8 @@ private fun BoardView(
     // The level's chart as a path of tiles; the run scores the tiles.
     val path = remember { HopPath.of(level.charts, diff) }
     val chart = path.chart
-    val run = remember { Run(chart, diff) }
+    // A run started after the rewarded "Start with 2 shields" (Progress.shieldBoost) holds both.
+    val run = remember { Run(chart, diff).also { if (!autoplay && progress.takeShieldBoost()) repeat(Run.MAX_SHIELDS) { _ -> it.giveShield() } } }
     val hopper = remember { Hopper(path, run, diff) }
     val board = remember {
         Board(level.manifest, hopper, level.bands, settings, diff, density.density, measurer, !progress.profile.seenHowTo, art, progress.orb)
@@ -243,12 +246,19 @@ private fun BoardView(
                 Board.Cue.MILESTONE_BIG -> Sfx.play(Sound.MILESTONE_BIG)
                 Board.Cue.FINALE -> Sfx.play(Sound.FINALE)
                 Board.Cue.FULL_COMBO -> Sfx.play(Sound.FULL_COMBO)
+                Board.Cue.SHIELD -> Sfx.play(Sound.MILESTONE)
+                Board.Cue.FEVER -> Sfx.play(Sound.MILESTONE_BIG)
+                Board.Cue.SAVED -> Sfx.play(Sound.STAR)
             }
+        }
+        run.onPower = { p ->
+            board.powered(p)
+            if (settings.haptics && p == Power.SAVED) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         }
         run.onEvent = { e ->
             board.onEvent(e)
             // No sound on a landing (it fought the song); a miss dips the music a little.
-            if (e.judgement == Judgement.MISS) duck[0] = 1f
+            if (e.judgement == Judgement.MISS && !e.saved) duck[0] = 1f
             if (settings.haptics && e.judgement != Judgement.MISS && !e.hold) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
         0
@@ -465,17 +475,57 @@ internal fun Hud(level: LoadedLevel, diff: Difficulty, run: Run, chart: Chart, t
         Spacer(Modifier.width(10.dp))
         StarBar(run.earned, now / total, Modifier.weight(1f))
         Spacer(Modifier.width(10.dp))
-        Box(Modifier.widthIn(min = 92.dp), contentAlignment = Alignment.CenterEnd) {
-            if (run.combo >= 2) {
-                Text(
-                    "Combo x${run.combo}",
-                    style = TextStyle(
-                        fontFamily = Inter, fontWeight = FontWeight(900), fontStyle = FontStyle.Italic, fontSize = 20.sp,
-                        brush = Brush.verticalGradient(listOf(Color(0xFFFFF1B8), Ink.Gold, Color(0xFFFF9F1C))), shadow = shadow
-                    ),
-                    maxLines = 1
-                )
+        Column(Modifier.widthIn(min = 96.dp), horizontalAlignment = Alignment.End) {
+            Box(Modifier.height(30.dp), contentAlignment = Alignment.CenterEnd) {
+                if (run.combo >= 2) {
+                    Text(
+                        "Combo x${run.combo}",
+                        style = TextStyle(
+                            fontFamily = Inter, fontWeight = FontWeight(900), fontStyle = FontStyle.Italic, fontSize = 20.sp,
+                            brush = Brush.verticalGradient(listOf(Color(0xFFFFF1B8), Ink.Gold, Color(0xFFFF9F1C))), shadow = shadow
+                        ),
+                        maxLines = 1
+                    )
+                }
             }
+            Spacer(Modifier.height(3.dp))
+            PowerBar(run, now, Modifier.width(96.dp))
+        }
+    }
+}
+
+/**
+ * The power meter (Run.charge), filling as the orb lands; the shields held
+ * beside it. In fever the bar burns gold and runs down, x2 on it.
+ */
+@Composable
+private fun PowerBar(run: Run, now: Float, modifier: Modifier = Modifier) {
+    val fever = run.fever(now)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        for (i in 0 until Run.MAX_SHIELDS) {
+            val on = i < run.shields
+            Icon(
+                Icons.Rounded.Shield, contentDescription = if (i == 0) "Shields ${run.shields}" else null,
+                tint = if (on) Ink.Cyan else Color.White.copy(alpha = 0.25f), modifier = Modifier.size(15.dp)
+            )
+            Spacer(Modifier.width(1.dp))
+        }
+        Spacer(Modifier.width(3.dp))
+        Icon(Icons.Rounded.Bolt, contentDescription = "Power", tint = if (fever) Ink.Gold else Color(0xFFB9A8FF), modifier = Modifier.size(13.dp))
+        Spacer(Modifier.width(2.dp))
+        Box(Modifier.weight(1f).height(10.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+                val r = size.height / 2f
+                drawRoundRect(Color(0x99100828), Offset.Zero, size, CornerRadius(r))
+                val f = if (fever) run.feverLeft(now) else run.charge.coerceIn(0f, 1f)
+                val pulse = if (fever) 0.75f + 0.25f * kotlin.math.abs(kotlin.math.sin(now / 120f)) else 1f
+                if (f > 0.01f) drawRoundRect(
+                    Brush.horizontalGradient(if (fever) listOf(Ink.Gold, Ink.Pink) else listOf(Ink.Cyan, Color(0xFF8B5CF6)), 0f, size.width),
+                    Offset.Zero, Size(max(size.height, size.width * f), size.height), CornerRadius(r), alpha = pulse
+                )
+                drawRoundRect(Color.White.copy(alpha = 0.35f), Offset.Zero, size, CornerRadius(r), style = Stroke(1f))
+            }
+            if (fever) Text("x2", style = Type.Label.copy(fontSize = 9.sp, color = Color.White, shadow = Shadow(Color(0xCC12062E), Offset(0f, 1f), 4f)))
         }
     }
 }

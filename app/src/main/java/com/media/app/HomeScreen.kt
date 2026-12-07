@@ -28,6 +28,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.OndemandVideo
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Home
@@ -88,6 +91,7 @@ import androidx.compose.ui.unit.sp
 enum class Tab(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Rounded.Home),
     LEVELS("Levels", Icons.Rounded.BarChart),
+    ORBS("Orbs", OrbIcon),
     HUB("Hub", Icons.Rounded.EmojiEvents),
     SETTINGS("Settings", Icons.Rounded.Settings)
 }
@@ -286,6 +290,50 @@ private fun FeaturedCard(
             DifficultyPicker(diff, onDiff, Modifier.fillMaxWidth(), stars = { progress.record(level.number, it)?.stars ?: 0 })
             Spacer(Modifier.height(18.dp))
             GlowButton("Play", Modifier.fillMaxWidth(), icon = Icons.Rounded.PlayArrow, height = 66.dp, sound = Sound.PLAY, onClick = onPlay)
+            ShieldStart(Modifier.fillMaxWidth().padding(top = 12.dp))
+        }
+    }
+}
+
+/**
+ * The rewarded start: a short video, and the next run begins with both
+ * shields (Progress.shieldBoost, Run.giveShield). Shown only when a video is
+ * loaded to show, or once the shields are waiting for the run.
+ */
+@Composable
+internal fun ShieldStart(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val progress = remember { Progress.get(context) }
+    val ready = progress.shieldBoost
+    if (!ready && !Ads.offerable) return
+    val shape = RoundedCornerShape(26.dp)
+    Row(
+        modifier.height(52.dp).clip(shape)
+            .background(Brush.horizontalGradient(listOf(Color(0xDD0B2E4E), Color(0xDD1E1858))))
+            .border(1.5.dp, Brush.horizontalGradient(listOf(Ink.Cyan, Ink.Violet)), shape)
+            .clickable(enabled = !ready) {
+                Sfx.play(Sound.TAP)
+                val a = context.activity() ?: return@clickable
+                Ads.show(a) { if (it == Ads.Result.EARNED) { progress.giveShieldBoost(); Sfx.play(Sound.STAR) } }
+            }
+            .padding(start = 14.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.width(34.dp)) {
+            Icon(Icons.Rounded.Shield, contentDescription = null, tint = Ink.Cyan.copy(alpha = 0.6f), modifier = Modifier.size(22.dp))
+            Icon(Icons.Rounded.Shield, contentDescription = null, tint = Ink.Cyan, modifier = Modifier.padding(start = 12.dp).size(22.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(if (ready) "2 shields ready" else "Start with 2 shields", style = Type.Strong, maxLines = 1)
+            Text(if (ready) "They come with you into your next run" else "Each one takes a miss for you", style = Type.Small.copy(color = Ink.Dim, fontSize = 12.sp), maxLines = 1)
+        }
+        if (ready) {
+            Icon(Icons.Rounded.Check, contentDescription = "Ready", tint = Ink.Good, modifier = Modifier.size(22.dp))
+        } else {
+            Icon(Icons.Rounded.OndemandVideo, contentDescription = null, tint = Ink.Gold, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(5.dp))
+            Text("WATCH", style = Type.Button.copy(fontSize = 15.sp, color = Ink.Gold), maxLines = 1)
         }
     }
 }
@@ -386,7 +434,7 @@ fun NavBar(selected: Tab, onTab: (Tab) -> Unit) {
                         30.dp, t.label
                     )
                     Spacer(Modifier.height(2.dp))
-                    Text(t.label.uppercase(), style = Type.Label.copy(fontSize = 13.sp, color = if (on) Color.White else Color(0xFFA9B4FF)), textAlign = TextAlign.Center)
+                    Text(t.label.uppercase(), style = Type.Label.copy(fontSize = 12.sp, color = if (on) Color.White else Color(0xFFA9B4FF)), textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
                     Spacer(Modifier.height(4.dp))
                     Box(
                         Modifier.width(44.dp).height(3.dp).clip(RoundedCornerShape(2.dp))

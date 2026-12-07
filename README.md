@@ -30,16 +30,22 @@ from the first launch; the next levels arrive as downloads.
   rewarded ad, and the run goes on from there with the score it had, after
   a 3-2-1 count on the beat. With no ad to show it is free; Restart and
   Quit always are. No in-app purchases.
+- **Power-ups** build up while playing (`Run.kt`): every landing charges
+  the power meter under the combo (a Perfect most, Easy a third faster).
+  Full, it gives a **Shield** (up to two held, a bubble round the orb):
+  a shield takes a miss, the life and the combo as they were. With both
+  held, a full meter starts **Fever**: points doubled for eight seconds.
+  A rewarded video by Play can start the next run with both shields.
 - **Orbs.** Eight orbs to hop with (Midnight, Saturn, Frost, Magma,
   Galaxy, Disco, Pulse, Golden Record), drawn in code (`OrbArt.kt`) and
   bought with coins earned in play: finishing songs (more on harder charts),
   stars, a clean run, the day's challenges and achievements. Every player
-  starts with 100 (and 25 a star earned before coins came). The coin chip
-  in the top bar opens the collection; the last three also want a player
+  starts with 100 (and 25 a star earned before coins came). The Orbs tab
+  (and the coin chip in the top bar) opens the collection; the last three also want a player
   level. Nothing costs real money.
-- **Ads.** Three rewarded videos, each one the player asks for: Try again
-  on the lose screen, "2× coins" on a results screen, and "+40 free coins"
-  in the orb shop (5 a day). An interstitial at the game's breaks: leaving
+- **Ads.** Four rewarded videos, each one the player asks for: Try again
+  on the lose screen, "Start with 2 shields" by Play, "2× coins" on a
+  results screen, and "+40 free coins" in the orb shop (5 a day). An interstitial at the game's breaks: leaving
   a results screen (Replay, Next, Levels) and Restart or Quit on the lose
   screen; never during play, not before the second break, not in the first
   minute, 90 s or more after any full-screen ad (`Breaks` in Campaign.kt,

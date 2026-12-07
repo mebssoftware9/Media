@@ -155,6 +155,16 @@ achievements, settings.  Campaign.kt: the rules.
   full-screen ad (rewarded too), 60 s after launch. Never waited for: none
   loaded, the game goes on. Off under a debug launch (the emulator
   workflow) and under Robolectric.
+- **Power-ups.** In `Run` (plain Kotlin, PowerTest): `charge` filled by
+  landings (`Run.chargeFor`: 30 Perfects, 45 Greats, 80 Goods; Easy x1.35),
+  full gives a shield (`shields`, `MAX_SHIELDS` = 2) or, both held, fever
+  (`FEVER_MS`, points x2, the meter resting). A shield takes a miss in
+  `judge`: still counted a Miss (stars and full combo honest), but no life
+  lost and the combo kept; `HitEvent.saved` and `Run.onPower` tell the
+  board (`Board.powered`: banners, the bubble, the burst; cues SHIELD,
+  FEVER, SAVED). Take-up restores meter, shields and fever from the mark.
+  `Progress.shieldBoost` (rewarded "Start with 2 shields", `ShieldStart`
+  by Play on Home and a level's screen) is spent by the next run.
 - **Orbs and coins.** `OrbSkin` and `Coins` (Campaign.kt, plain Kotlin,
   tested in CampaignTest); `Progress.orb/owns/buy/select` and the `coins`
   pref (seeded once, `coinsGiven`, with `Coins.welcome`). `OrbArt.draw` is

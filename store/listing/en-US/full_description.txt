@@ -13,6 +13,12 @@ HOW TO PLAY
 • Ride long tiles to the end of the note
 • Miss too many beats and the ball falls
 
+POWER-UPS THAT BUILD UP AS YOU PLAY
+• Every landing charges your power meter
+• Shield: a bubble round your ball that saves you from a miss and keeps your combo
+• Fever: double points for eight seconds
+• Start a song with two shields after a short optional video
+
 OFFLINE MUSIC GAME
 The first two songs play offline from the start. Download a new song once and play it offline too: no Wi-Fi needed to play your downloaded songs.
 
@@ -34,4 +40,4 @@ SETTINGS FOR EVERY PLAYER
 
 Play with headphones for the best rhythm game experience.
 
-Hopsody is free to play and contains ads: optional videos to continue a run, double your coins or earn free coins, and ads between levels. There are no in-app purchases.
+Hopsody is free to play and contains ads: optional videos to continue a run, start with shields, double your coins or earn free coins, and ads between levels. There are no in-app purchases.

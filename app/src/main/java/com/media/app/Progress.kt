@@ -175,6 +175,16 @@ class Progress private constructor(context: Context) : Records {
     }
 
     /** Coins given outside a run: a doubled reward or a coin video. */
+    /** A rewarded video was watched for "Start with 2 shields": the next run starts with both. */
+    val shieldBoost: Boolean get() { @Suppress("UNUSED_VARIABLE") val f = version; return prefs.getBoolean("shieldBoost", false) }
+    fun giveShieldBoost() { prefs.edit().putBoolean("shieldBoost", true).commit(); version++ }
+    /** A run starts: true (and spent) if it has the shields. */
+    fun takeShieldBoost(): Boolean {
+        if (!prefs.getBoolean("shieldBoost", false)) return false
+        prefs.edit().putBoolean("shieldBoost", false).commit(); version++
+        return true
+    }
+
     fun addCoins(n: Int) {
         if (n <= 0) return
         prefs.edit().putInt("coins", profile.coins + n).commit()
