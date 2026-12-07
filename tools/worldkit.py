@@ -1,9 +1,11 @@
 """
-The painter's kit behind tools/make_worlds.py: noise, light, and the 3D sea
-of clouds. numpy only (and pillow for the files).
+The painter's kit behind tools/make_worlds.py: colour, blur, light and noise.
+numpy only (and pillow for the files).
 
-Everything works in linear light, 0..1 and above, and is brought down to
-the screen at the end (tone(), with a little grain so gradients never band).
+Colours are mixed in display space, 0..1 and above, the way a painter mixes
+them: a glow added to a dark sky stays a glow, not a grey veil. tone() brings
+it all to the screen at the end, rolling off what goes over without losing
+its hue, and grain() keeps gradients from banding.
 """
 import numpy as np
 
@@ -15,25 +17,18 @@ def hexc(h):
     return np.array([int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)], dtype=np.float32)
 
 
-def lin(h):
-    """A hex colour in linear light."""
-    c = hexc(h)
-    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4).astype(np.float32)
-
-
-def to_srgb(c):
-    c = np.clip(c, 0, 1)
-    return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.power(c, 1 / 2.4) - 0.055).astype(np.float32)
-
-
-def tone(rgb, exposure=1.0, white=1.6, knee=0.7):
-    """Linear light to display. Values under [knee] pass as they are, so
-    colours keep their saturation; above it they roll off smoothly towards
-    1 instead of clipping."""
+def tone(rgb, exposure=1.0, knee=0.82):
+    """Values under [knee] pass as they are; above it they roll off smoothly
+    towards 1 instead of clipping. The brightest channel sets the roll-off and
+    the others follow it, so a hot pink stays pink; only light far past white
+    burns towards white."""
     x = np.maximum(rgb * exposure, 0)
     span = 1.0 - knee
-    over = knee + span * (1 - np.exp(-(x - knee) / span))
-    return to_srgb(np.where(x < knee, x, over))
+    m = x.max(axis=-1, keepdims=True)
+    mt = np.where(m < knee, m, knee + span * (1 - np.exp(-(m - knee) / span)))
+    out = x * (mt / np.maximum(m, 1e-6))
+    burn = np.clip((m - 1.0) / 1.5, 0, 1) ** 2 * 0.6
+    return np.clip(out + (mt - out) * burn, 0, 1).astype(np.float32)
 
 
 def grain(rgb, rng, amount=1.0 / 255):
@@ -47,10 +42,10 @@ def smoothstep(e0, e1, x):
     return t * t * (3 - 2 * t)
 
 
-def ramp(t, stops, linear=True):
-    """Colours along t (0..1): stops = [(pos, '#hex'), ...], mixed in linear light."""
+def ramp(t, stops):
+    """Colours along t (0..1): stops = [(pos, '#hex'), ...]."""
     pos = np.array([p for p, _ in stops], np.float32)
-    cols = np.stack([(lin(c) if linear else hexc(c)) for _, c in stops])
+    cols = np.stack([hexc(c) for _, c in stops])
     t = np.clip(t, 0, 1)
     return np.stack([np.interp(t, pos, cols[:, k]) for k in range(3)], axis=-1).astype(np.float32)
 
@@ -157,137 +152,23 @@ def grid_fbm(h, w, cell, octaves, seed, gain=0.5, warp=0.0):
     return fbm2(x, y, octaves, seed, gain) * 0.5 + 0.5
 
 
-def smax(a, b, k):
-    """A smooth maximum: where two lobes meet, a soft fillet [k] wide, not a crease."""
-    h = np.maximum(k - np.abs(a - b), 0.0) / k
-    return np.maximum(a, b) + h * h * k * 0.25
-
-
-def domes(x, z, scale, seed, rmin=0.55, rmax=0.95, lift=0.35, soft=0.16):
-    """A field of round tops, one per cell of [scale]: the union of spheres
-    seen from above, blended where they meet, 0 between them. Heights in
-    world units."""
-    gx = x / scale
-    gz = z / scale
-    cx = np.floor(gx).astype(np.int64)
-    cz = np.floor(gz).astype(np.int64)
-    best = np.zeros(gx.shape, np.float32)
-    for dx in (-1, 0, 1):
-        for dz in (-1, 0, 1):
-            ix = cx + dx
-            iz = cz + dz
-            a, b, c = _hash(ix, iz, seed)
-            px = ix + 0.15 + 0.7 * a
-            pz = iz + 0.15 + 0.7 * b
-            r = rmin + (rmax - rmin) * c
-            d2 = (gx - px) ** 2 + (gz - pz) ** 2
-            q = np.maximum(0.0, 1.0 - d2 / (r * r))
-            # Softer than a sphere at its foot, so lobes meet without a seam.
-            top = (r * np.power(q, 0.62) + lift * (c - 0.5) * q * q) * smoothstep(0.0, 0.08, q)
-            best = smax(best, np.where(d2 < r * r, top, 0.0), soft)
-    return best * scale
-
-
-# --------------------------------------------------------------- the sea
-
-
-class CloudSea:
-    """A cumulus deck seen from just above, as the game's camera sees it:
-    the horizon at [horizon] px, [f] px of focal length, the camera [cam_h]
-    above the deck's mean. Heights come from stacked domes (big billows,
-    their lobes, the lobes' lobes) on a slow swell with valleys between."""
-
-    def __init__(self, seed, f, cam_h=1.0, big=1.15, valley=0.35, canyon=0.30, canyon_w=0.85):
-        self.seed = seed
-        self.f = f
-        self.cam_h = cam_h
-        self.big = big
-        self.valley = valley
-        self.canyon = canyon
-        self.canyon_w = canyon_w
-
-    def height(self, x, z, foot):
-        """Deck height at (x, z); [foot] is a pixel's size there, so detail
-        smaller than a few pixels fades instead of shimmering."""
-        s = self.seed
-        b = self.big
-        # Broad swells, and where the deck rises and where it opens.
-        h = fbm2(x / (b * 4.0), z / (b * 4.0), 2, s + 1) * self.valley * b
-        # A wide, gentle dip under the path: the tiles float over the deep.
-        wob = fbm2(z / (b * 6.0), np.full_like(z, 3.7), 2, s + 5) * self.canyon_w * 0.6
-        h = h - self.canyon * b * np.exp(-((x - wob) / self.canyon_w) ** 2) * smoothstep(0.2, 1.4, z)
-        # Some billows grow big, some stay small: no two stretches alike.
-        act = 0.62 + 0.38 * smoothstep(-0.3, 0.3, fbm2(x / (b * 2.4) + 40.0, z / (b * 2.4), 2, s + 3))
-        for k, (sc, w, rmin, rmax, lift) in enumerate((
-                (b * 1.00, 0.70, 0.62, 0.95, 0.30),
-                (b * 0.45, 0.55, 0.58, 0.92, 0.30),
-                (b * 0.21, 0.36, 0.52, 0.90, 0.25))):
-            fade = np.clip((sc / np.maximum(foot, 1e-6) - 4.0) / 8.0, 0, 1)
-            h = h + domes(x, z, sc, s + 11 * (k + 1), rmin, rmax, lift) * w * fade * (act if k == 0 else 1.0)
-        # A soft billow over it all, so no lobe is a perfect sphere.
-        sc = b * 0.10
-        fade = np.clip((sc / np.maximum(foot, 1e-6) - 4.0) / 8.0, 0, 1)
-        h = h + fbm2(x / sc, z / sc, 2, s + 99) * sc * 0.15 * fade
-        return h - b * 0.75
-
-    def render(self, width, top, bottom, horizon, z_far=60.0, steps=2400, cx=None):
-        """Per pixel of rows [top, bottom): where the ray from the camera first
-        meets the deck. Returns a dict of buffers (x, z, h, nx, ny, nz, hit)."""
-        f = self.f
-        cx = width / 2 if cx is None else cx
-        cols = (np.arange(width, dtype=np.float32) - cx + 0.5) / f
-        # Depths from near to far, packed close where the deck is near.
-        z_near = f * self.cam_h * 0.55 / max(1.0, bottom - horizon)
-        zs = (z_near * (z_far / z_near) ** (np.arange(steps, dtype=np.float32) / (steps - 1))).astype(np.float32)
-        ymin = np.full(width, np.inf, np.float32)
-        run = np.empty((steps, width), np.float32)
-        chunk = 200
-        for i0 in range(0, steps, chunk):
-            z = zs[i0:i0 + chunk, None]
-            x = cols[None, :] * z
-            foot = z / f
-            hh = self.height(x, np.broadcast_to(z, x.shape), np.broadcast_to(foot, x.shape))
-            y = horizon + f * (self.cam_h - hh) / z
-            for k in range(y.shape[0]):
-                ymin = np.minimum(ymin, y[k])
-                run[i0 + k] = ymin
-        rows = np.arange(top, bottom, dtype=np.float32) + 0.5
-        idx = np.empty((bottom - top, width), np.int64)
-        for c in range(width):
-            # First depth whose running top is at or above the row.
-            idx[:, c] = np.searchsorted(-run[:, c], -rows, side="left")
-        hit = idx < steps
-        zi = np.minimum(idx, steps - 1)
-        yy = np.broadcast_to(rows[:, None], idx.shape)
-        cc = np.broadcast_to(cols[None, :], idx.shape)
-        # Between the last step above the deck and the first in it: halve the
-        # gap until the meeting point is found to well under a pixel.
-        lo = np.where(idx > 0, zs[np.maximum(idx - 1, 0)], zs[0] * 0.5)
-        hi = zs[zi]
-        sel = hit
-        lo_s, hi_s, y_s, c_s = lo[sel], hi[sel], yy[sel], cc[sel]
-        for _ in range(9):
-            mid = 0.5 * (lo_s + hi_s)
-            ray = self.cam_h - (y_s - horizon) * mid / f
-            under = ray <= self.height(c_s * mid, mid, mid / f)
-            hi_s = np.where(under, mid, hi_s)
-            lo_s = np.where(under, lo_s, mid)
-        z = np.full(idx.shape, z_far, np.float32)
-        z[sel] = hi_s
-        x = cc * z
-        ray_h = self.cam_h - (yy - horizon) * z / f
-        foot = z / f
-        e = np.maximum(foot * 4.0, self.big * 0.02)
-        h0 = self.height(x, z, foot)
-        hx = self.height(x + e, z, foot)
-        hz = self.height(x, z + e, foot)
-        nx = -(hx - h0) / e
-        nz = -(hz - h0) / e
-        ny = np.ones_like(nx)
-        n = np.sqrt(nx * nx + ny * ny + nz * nz)
-        # The lobes stand out from their own smoothed deck: that is what catches light.
-        coarse = self.height(x, z, np.maximum(foot, self.big * 0.21 / 4.0))
-        mid = self.height(x, z, np.maximum(foot, self.big * 0.45 / 4.0))
-        broad = self.height(x, z, np.maximum(foot, self.big * 1.0 / 4.0))
-        return dict(x=x, z=z, h=np.where(hit, ray_h, -1.0), nx=nx / n, ny=ny / n, nz=nz / n,
-                    hit=hit, rows=yy, relief=h0 - coarse, ao=h0 - mid, swell=h0 - broad)
+def value_fbm(h, w, cell, octaves, rng, gain=0.5):
+    """Value noise over an image, [cell] px for its largest feature: soft
+    rounded blobs, cheap at any size. 0..1."""
+    out = np.zeros((h, w), np.float32)
+    amp, tot = 1.0, 0.0
+    for _ in range(octaves):
+        c = max(2, int(cell))
+        g = rng.random((h // c + 3, w // c + 3)).astype(np.float32)
+        y = np.arange(h, dtype=np.float32) / c
+        x = np.arange(w, dtype=np.float32) / c
+        y0, x0 = y.astype(int), x.astype(int)
+        fy, fx = y - y0, x - x0
+        fy, fx = fy * fy * (3 - 2 * fy), fx * fx * (3 - 2 * fx)
+        top = g[y0][:, x0] + (g[y0][:, x0 + 1] - g[y0][:, x0]) * fx[None, :]
+        bot = g[y0 + 1][:, x0] + (g[y0 + 1][:, x0 + 1] - g[y0 + 1][:, x0]) * fx[None, :]
+        out += (top + (bot - top) * fy[:, None]) * amp
+        tot += amp
+        amp *= gain
+        cell /= 2
+    return out / tot

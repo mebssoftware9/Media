@@ -3,7 +3,7 @@ Floating islands for tools/make_worlds.py: faceted rock lit from the
 horizon, a mossy lip with tufts, hanging roots with glowing tips, crystals
 growing out of the rock, and trees with full crowns of leaf clusters.
 
-Each island is painted on its own small canvas in linear light and handed
+Each island is painted on its own small canvas in display colour and handed
 back with where its grass line sits, so the caller places it.
 """
 import numpy as np
@@ -59,7 +59,7 @@ def crown(rgb, a, emit, cx, base_y, cw, chh, leaf, glow, light_x, rng):
         r = cw * (0.13 + 0.09 * rng.random()) * (0.85 + 0.25 * (lz + 1) / 2)
         lobes.append((lz, lx, ly, r))
     lobes.sort()
-    c0, c1, c2 = wk.lin(leaf[0]), wk.lin(leaf[1]), wk.lin(leaf[2])
+    c0, c1, c2 = wk.hexc(leaf[0]), wk.hexc(leaf[1]), wk.hexc(leaf[2])
     L = np.array([0.55 * light_x, 0.65, 0.55])
     L /= np.linalg.norm(L)
     mask_all = np.zeros_like(a)
@@ -85,7 +85,7 @@ def crown(rgb, a, emit, cx, base_y, cw, chh, leaf, glow, light_x, rng):
         sp = rng.random(m.shape).astype(np.float32)
         col = col * (0.88 + 0.24 * sp[..., None])
         rim = wk.smoothstep(0.72, 0.98, np.sqrt(d2)) * np.clip(dx * light_x * 0.8 - dy * 0.6, 0, 1)
-        col = col + wk.lin(glow) * (rim * 0.9)[..., None]
+        col = col + wk.hexc(glow) * (rim * 0.9)[..., None]
         sub = (slice(y0, y1), slice(x0, x1))
         rgb[sub], a[sub] = _over(rgb[sub], a[sub], col.astype(np.float32), m)
         mask_all[sub] = np.maximum(mask_all[sub], m)
@@ -177,7 +177,7 @@ def island(p, rng, width, depth, facing, S):
     rock = wk.ramp(shade, [(0, p["rock"][0]), (0.55, p["rock"][1]), (1, p["rock"][2])])
     # The horizon's light on the edge that faces it.
     edge_side = np.clip(u * light_x, 0, 1) ** 3
-    rock = rock + wk.lin(p["glow"]) * (edge_side * (0.25 + 0.6 * key) * 0.55 * (1 - 0.5 * v))[..., None]
+    rock = rock + wk.hexc(p["glow"]) * (edge_side * (0.25 + 0.6 * key) * 0.55 * (1 - 0.5 * v))[..., None]
 
     # ---- the lip: moss and grass along the top, tufts against the sky.
     tuft = np.maximum(0, wk.grid_fbm(1, cw, 5 * S, 2, int(rng.integers(1 << 20)))[0] - 0.45) * 2.2
@@ -191,7 +191,7 @@ def island(p, rng, width, depth, facing, S):
     rgb = rock * (1 - grass[..., None]) + gcol * grass[..., None]
     a = np.maximum(body, grass)
     emit = np.zeros_like(a)
-    neon = wk.lin(p["neon"])
+    neon = wk.hexc(p["neon"])
     leafglow = p["leaf"][2]
 
     # ---- hanging roots, some with a glowing tip.
@@ -208,12 +208,12 @@ def island(p, rng, width, depth, facing, S):
             wdt = 1.6 * S * (1 - (y0 - ry0) / max(1, length) * 0.6)
             rm = np.maximum(rm, wk.smoothstep(wdt + 0.8, wdt - 0.8, d))
         rm = rm * (yy > ry0)
-        rgb, a = _over(rgb, a, np.broadcast_to(wk.lin(p["rock"][1]) * 0.8, rgb.shape).copy(), rm)
+        rgb, a = _over(rgb, a, np.broadcast_to(wk.hexc(p["rock"][1]) * 0.8, rgb.shape).copy(), rm)
         if rng.random() < 0.65:
             tx, ty = pts[-1]
             d = np.sqrt((xx - tx) ** 2 + (yy - ty) ** 2)
             bulb = wk.smoothstep(4.0 * S, 2.6 * S, d)
-            rgb, a = _over(rgb, a, np.broadcast_to(wk.lin(leafglow) * 1.4, rgb.shape).copy(), bulb)
+            rgb, a = _over(rgb, a, np.broadcast_to(wk.hexc(leafglow) * 1.4, rgb.shape).copy(), bulb)
             emit += bulb * 1.5
 
     # ---- crystals growing out of the rock, in clusters.
@@ -233,7 +233,7 @@ def island(p, rng, width, depth, facing, S):
             half = wd * np.where(qx < ln * 0.7, np.clip(qx / (ln * 0.7), 0, 1) ** 0.3, np.clip((ln - qx) / (ln * 0.3), 0, 1))
             cm = wk.smoothstep(half + 0.8, half - 0.8, np.abs(qy)) * (qx > -2) * (qx < ln)
             facet = np.where(qy * side > 0, 1.0, 0.5)
-            ccol = neon * (0.5 + 0.65 * facet)[..., None] + (wk.lin("#FFFFFF") * 0.55) * (wk.smoothstep(wd * 0.22, 0, np.abs(qy)) * 0.7)[..., None]
+            ccol = neon * (0.5 + 0.65 * facet)[..., None] + (wk.hexc("#FFFFFF") * 0.55) * (wk.smoothstep(wd * 0.22, 0, np.abs(qy)) * 0.7)[..., None]
             rgb, a = _over(rgb, a, ccol.astype(np.float32), cm)
             emit += cm * 0.9
 
@@ -260,6 +260,6 @@ def island(p, rng, width, depth, facing, S):
             tm = np.maximum(tm, wk.smoothstep(2.4 * S + 0.8, 2.4 * S - 0.8, d))
         bark = wk.ramp(np.clip(0.3 + 0.5 * np.clip((xx - tx) * light_x / (4 * S), 0, 1), 0, 1), [(0, p["rock"][0]), (1, p["rock"][2])])
         rgb, a = _over(rgb, a, bark, tm)
-        cwid = th * (1.05 + 0.25 * rng.random())
+        cwid = th * (1.35 + 0.3 * rng.random())
         crown(rgb, a, emit, tx + lean * th, base - th * 0.55, cwid, cwid * 0.8, p["leaf"], p["glow"], light_x, rng)
     return rgb, a, emit, top, cx

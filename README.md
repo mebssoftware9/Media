@@ -66,10 +66,9 @@ from the first launch; the next levels arrive as downloads.
   screens): a night sky with a nebula, stars of every size and colour and
   its moon; the world's centrepiece on the horizon (Deep Impact's giant
   record, its rim the song's levels; Void's portal); a city of towers with
-  lit floors and rooftop beacons, or crystal peaks; a sea of clouds that is
-  a real cumulus deck in the game's own perspective (lobes on lobes,
-  backlit by the horizon, a silver lining on every edge, haze far off, a
-  hollow under the path); floating islands of faceted rock with moss,
+  lit floors and rooftop beacons, broken ruins or crystal peaks; a sea of
+  cumulus banks, bigger as they come nearer, their crests catching the
+  horizon's glow and light falling down the middle; floating islands of faceted rock with moss,
   hanging roots, crystals and trees in full leaf. The tiles are glass:
   a bevelled pane, a gloss streak, a blooming neon edge, a cut-gem
   diamond. They move with the
@@ -210,11 +209,9 @@ and pacing; `HopTest` checks every path follows its music and plays it
 perfectly, a little off and standing still; `CampaignTest` checks the rules.
 
 The worlds are painted with `python3 tools/make_worlds.py [world]` (numpy
-and Pillow; the noise, light and the 3D cloud deck are in `tools/worldkit.py`,
-the islands in `tools/worldkit_islands.py`) into
-`app/src/main/assets/worlds/<id>/`, previews in `art/worlds/`. All eleven take
-about a quarter of an hour on four cores; `WORLDS_CACHE=<dir>` keeps each
-cloud deck's geometry, so a change of colour repaints in a minute.
+and Pillow; colour, noise and light are in `tools/worldkit.py`, the islands
+in `tools/worldkit_islands.py`) into `app/src/main/assets/worlds/<id>/`,
+previews in `art/worlds/`. All eleven take about three minutes on four cores.
 
 ```bash
 ./gradlew :worlds-preview:test
