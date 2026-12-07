@@ -134,7 +134,7 @@ class Board(
     /** How fast the path comes on, tile widths per ms: a tile lookMs away is at the far end. */
     private val v = zFar / lookMs
     /** Its city, for a world built in 3D round the path. */
-    private val city: City? = art?.city?.let { City(it, level, look, v, rich, calm) }
+    private val city: City? = if (art != null && world == World.DEEP_IMPACT) City(level, look, v, rich, calm) else null
 
     // ---- geometry, px ----
     var w = 1f; private set
@@ -362,7 +362,6 @@ class Board(
         // A dip as the orb comes down on a tile.
         lift = if (landAge < 0.25f) dp(5f) * sin(landAge / 0.25f * PI.toFloat()) else 0f
 
-        city?.step(dt, now)
         trT[trNext] = now; trX[trNext] = ox; trH[trNext] = hopper.height(now, beats)
         trNext = (trNext + 1) % trailN
 
@@ -382,6 +381,7 @@ class Board(
         signal.low = bands.low(now + 20f) * k
         signal.mid = bands.mid(now + 20f) * k
         signal.high = bands.high(now + 20f) * k
+        city?.step(dt, now, signal.low, signal.mid, signal.high)
         val bi = beatIndexAt(now)
         val since = if (bi >= 0) now - beats[bi] else now - (firstBeat + floor((now - firstBeat) / beat) * beat)
         val idx = if (bi >= 0) bi else floor((now - firstBeat) / beat).toInt()
@@ -491,10 +491,10 @@ class Board(
             // then the towers round the path.
             cty.camera(vx, hy, planeY, unit, camD, camX, lift, density, w, h)
             val nc = drawContext.canvas.nativeCanvas
-            cty.drawGround(nc, now, signal.reveal)
+            cty.drawGround(nc, now, signal.reveal, signal.beat)
             layer(a.far, WorldArt.FAR_TOP, -ox * 0.008f * w, 0f)
             drawHorizonFlare(this)
-            cty.draw(nc, now, signal.reveal, signal.beat, signal.bar, pump)
+            cty.draw(nc, now, signal.reveal, signal.beat, signal.bar)
         } else if (a != null) {
             layer(a.far, WorldArt.FAR_TOP, -ox * 0.008f * w, 0f)
             drawHorizonFlare(this)
@@ -865,6 +865,8 @@ class Board(
     private fun drawMotes(ds: DrawScope): Unit = with(ds) {
         for (i in 0 until moteN) {
             val z = mZ[i]
+            // Among the city's blocks, none right by the camera: they would be blots.
+            if (city != null && z < 1.2f) continue
             proj(mX[i], z, mY[i])
             if (py < -10f || py > h + 10f) continue
             val a = smoothstepF(zFar, zFar - 4f, z) * smoothstepF(-1.4f, -0.6f, z) * 0.75f

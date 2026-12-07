@@ -1,9 +1,5 @@
 package com.media.app
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
@@ -12,58 +8,29 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
-import android.graphics.RadialGradient
 import android.graphics.Shader
-import android.util.Log
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import java.io.IOException
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlin.math.sin
-
-/**
- * A world's city kit, painted by tools/make_city.py into
- * assets/worlds/<id>/city/: four kinds of tower face, a roof, the streets
- * far below, lit billboards. Every texture tiles. A world that has one is
- * built in 3D round the path: see [City].
- */
-class CityKit(val facades: List<Bitmap>, val roof: Bitmap, val streets: Bitmap, val boards: List<Bitmap>) {
-    companion object {
-        fun load(context: Context, world: World): CityKit? {
-            val dir = "worlds/${world.id}/city"
-            val names = try { context.assets.list(dir)?.toSet() ?: emptySet() } catch (e: IOException) { emptySet() }
-            if ("streets.webp" !in names) return null
-            return try {
-                fun bmp(n: String): Bitmap = context.assets.open("$dir/$n").use {
-                    BitmapFactory.decodeStream(it) ?: throw IOException("$dir/$n did not decode")
-                }.also { it.setHasMipMap(true) }
-                CityKit((0 until 4).map { bmp("facade-$it.webp") }, bmp("roof.webp"), bmp("streets.webp"), (0 until 2).map { bmp("board-$it.webp") })
-            } catch (e: Exception) {
-                Log.w("Hopsody", "no city for ${world.id}", e)
-                null
-            }
-        }
-    }
-}
 
 // ============================================================================
 //  THE CITY - a world built in 3D round the path, not painted behind it
 //
-//  The path runs high through a canyon of towers: they stand on both sides
-//  from the streets far below, come on out of the haze and go by. Each is a
-//  box drawn in true perspective (its faces mapped with the kit's textures),
-//  the near rows in front of the far ones, darker towards the depths, lost in
-//  the haze far off. The streets below go by under the path.
+//  The path runs high through a city of plain blocks: shaded faces going
+//  dark towards the depths, their edges lit in neon, a neon grid far below.
+//  No textures: shapes, light and the music. The blocks stand on both sides,
+//  come on out of the haze and go by; the near rows hide the far ones.
 //
-//  It keeps to the song: its windows light up with the music, dim in the
-//  breathers and blaze in the drops; neon edges and billboards beat; a gate
-//  of light stands over the path at each phrase, the orb going through it on
-//  the downbeat; beacons on the tall towers flash on the bars; cars stream
-//  below, both ways.
+//  It keeps to the song. It is laid out to it: low roofs and the record in
+//  full view in the opening and the breathers, towers rising through the
+//  build, a canyon in the drops. The skyline bounces to the bass, the mids
+//  and the highs (each block to one of them); the edges flash on the beat;
+//  a gate of light stands over the path at each phrase, the orb going
+//  through it on the downbeat; the grid below pulses.
 //
 //  World units are the board's: x across, in tile widths (the columns are 1
 //  apart), z ahead of the orb, up above the path. The city's own positions
@@ -72,7 +39,6 @@ class CityKit(val facades: List<Bitmap>, val roof: Bitmap, val streets: Bitmap, 
 // ============================================================================
 
 internal class City(
-    private val kit: CityKit,
     private val level: LevelManifest,
     private val look: HopLook,
     /** The path's speed, tile widths per ms. */
@@ -93,7 +59,7 @@ internal class City(
     private var h = 1f
 
     fun camera(vx: Float, hy: Float, planeY: Float, unit: Float, camD: Float, camX: Float, lift: Float, density: Float, w: Float, h: Float) {
-        if (hy != this.hy || planeY != this.planeY || unit != this.unit || h != this.h) groundFog = null
+        if (hy != this.hy || planeY != this.planeY || unit != this.unit || h != this.h) { groundFog = null; groundFill = null }
         this.vx = vx; this.hy = hy; this.planeY = planeY; this.unit = unit; this.camD = camD
         this.camX = camX; this.lift = lift; this.dens = density; this.w = w; this.h = h
     }
@@ -107,41 +73,37 @@ internal class City(
     }
     private fun k(z: Float) = camD / (camD + max(z, Z_NEAR * camD))
 
-    // ---- the colours ----
-    private val fogC = Color(0xFF3B2A9E)
-    /** The haze over the streets: darker, the depths between the towers. */
-    private val deepC = Color(0xFF1A1252)
-    private val abyss = Color(0xFF03020C)
-    private val neon = intArrayOf(look.accent.toArgb(), look.glow.toArgb(), look.tiles[1].toArgb(), look.tiles[0].toArgb())
+    // ---- the colours: a deep violet city, two neons ----
+    private val fogC = Color(0xFF2B1F72)
+    private val deepC = Color(0xFF07041A)
+    private val roofC = Color(0xFF30258A)
+    private val edgeC = intArrayOf(look.accent.toArgb(), look.glow.toArgb())
 
     /** 0..1 haze at [z] ahead. */
-    private fun fog(z: Float): Float = min(0.94f, 1f - exp(-max(0f, z - 3f) / 34f))
+    private fun fog(z: Float): Float = min(0.95f, 1f - exp(-max(0f, z - 3f) / 34f))
 
-    // ---- the towers ----
-    // Each row of towers (a side, near or far), in order along the path.
-    private class Row(n: Int) {
+    // ---- the blocks ----
+    // Each row of blocks (a side, near or far), in order along the path.
+    private class Row(n: Int, val near: Boolean) {
         var size = 0
         val x0 = FloatArray(n)      // its face to the path, |x|
         val x1 = FloatArray(n)      // its back, |x|
         val d0 = FloatArray(n)      // its front, along the path
         val d1 = FloatArray(n)      // its back
         val top = FloatArray(n)     // its roof, above the path
-        val style = IntArray(n)
-        val u = FloatArray(n)       // where its face's texture starts
-        val neon = IntArray(n)      // its neon edge's colour, 0 for none
-        val board = IntArray(n)     // its billboard, -1 for none
+        val edge = IntArray(n)      // which neon its edges are
+        val band = IntArray(n)      // what it bounces to: 0 the bass, 1 the mids, 2 the highs
+        val crown = BooleanArray(n) // a band of light round its top
     }
 
-    private val rows = ArrayList<Pair<Row, Float>>()    // the row and its side (-1 left, 1 right); outer rows first
+    private val rows = ArrayList<Pair<Row, Float>>()    // the row and its side (-1 left, 1 right); far rows first
 
-    /** How deep the streets are below the path. */
-    private val ground = 30f
+    /** How deep the grid is below the path. */
+    private val ground = 24f
 
     /**
      * How built up the city is where the orb is at song time [ms]: 0 low
-     * roofs and open sky, 1 a canyon of towers. The city is laid out to the
-     * song: it opens low (the record in full view), rises through the build,
-     * is a canyon in the drops, opens out again in the breathers.
+     * roofs and open sky, 1 a canyon of towers.
      */
     private fun builtUp(ms: Float): Float {
         val s = level.sectionAt(ms) ?: return if (ms < 0f) 0f else 0.5f
@@ -161,7 +123,7 @@ internal class City(
         val rnd = java.util.Random(level.number * 7919L + 17L)
         val end = (level.durationMs + 6000f) * v + Z_FAR + 20f
         fun row(near: Boolean): Row {
-            val r = Row(4096)
+            val r = Row(4096, near)
             var d = -12f + rnd.nextFloat() * 3f
             while (d < end && r.size < 4096) {
                 val i = r.size
@@ -178,11 +140,9 @@ internal class City(
                     q < 0.95f - 0.6f * b -> 0f + rnd.nextFloat() * 7f
                     else -> 7f + rnd.nextFloat().pow(1.5f) * (12f + 14f * b)        // the towers
                 } else -6f + rnd.nextFloat().pow(1.3f) * (14f + 26f * b)
-                val s = rnd.nextFloat()
-                r.style[i] = when { s < 0.4f -> 0; s < 0.65f -> 1; s < 0.9f -> 2; else -> 3 }
-                r.u[i] = (rnd.nextInt(8) * 64).toFloat()
-                r.neon[i] = if (near && rnd.nextFloat() < 0.38f) neon[rnd.nextInt(neon.size)] else 0
-                r.board[i] = if (near && r.top[i] > 9f && rnd.nextFloat() < 0.35f) rnd.nextInt(kit.boards.size) else -1
+                r.edge[i] = rnd.nextInt(2)
+                r.band[i] = rnd.nextInt(3)
+                r.crown[i] = near && rnd.nextFloat() < 0.35f
                 r.size++
                 // Mostly an alley between, now and then a street across, wide open.
                 d += depth + if (rnd.nextFloat() < 0.12f) 3f + rnd.nextFloat() * 3f else 0.4f + rnd.nextFloat() * 1.4f
@@ -210,36 +170,13 @@ internal class City(
         out.toFloatArray()
     }
 
-    // ---- traffic, below the path ----
-    private val carN = if (rich) 16 else 7
-    private val cX = FloatArray(carN)
-    private val cUp = FloatArray(carN)
-    private val cD = FloatArray(carN)       // along the path
-    private val cV = FloatArray(carN)       // its own speed along the path, tile widths per ms (negative: coming)
-    private val carRnd = java.util.Random(5)
-    private var spawned = false
-    private fun spawn(i: Int, at: Float, anywhere: Boolean) {
-        val coming = carRnd.nextFloat() < 0.5f
-        cX[i] = (if (carRnd.nextBoolean()) 1f else -1f) * (1.6f + carRnd.nextFloat() * 1.8f)
-        cUp[i] = -6f - carRnd.nextFloat() * 16f
-        cV[i] = if (coming) -v * (0.8f + carRnd.nextFloat() * 1.2f) else v * (0.3f + carRnd.nextFloat() * 1.6f)
-        val z = when {
-            anywhere -> carRnd.nextFloat() * 70f
-            coming || cV[i] > v -> if (coming) 55f + carRnd.nextFloat() * 25f else -1.5f
-            else -> 55f + carRnd.nextFloat() * 25f
-        }
-        cD[i] = at + z
-    }
-
     // ---- the song ----
     private var energy = 0.35f
     private var fresh = true
-    private var t = 0f
-    private var lastNow = 0f
+    /** The bass, the mids and the highs, smoothed: what the skyline bounces to. */
+    private val lv = FloatArray(3)
 
-    fun step(dt: Float, now: Float) {
-        t += dt
-        lastNow = now
+    fun step(dt: Float, now: Float, low: Float, mid: Float, high: Float) {
         val target = when (val s = level.sectionAt(now)) {
             null -> if (now < 0f) 0.3f else 0.8f
             else -> when (s.role) {
@@ -252,43 +189,39 @@ internal class City(
                 else -> 0.8f
             }
         }
-        energy = if (fresh) target else energy + (target - energy) * (1f - exp(-dt / 0.45f))
+        val a = 1f - exp(-dt / 0.45f)
+        energy = if (fresh) target else energy + (target - energy) * a
+        val b = if (fresh) 1f else 1f - exp(-dt / 0.07f)
+        lv[0] += (low - lv[0]) * b
+        lv[1] += (mid - lv[1]) * b
+        lv[2] += (high - lv[2]) * b
         fresh = false
-        val at = now * v
-        if (!spawned) { for (i in 0 until carN) spawn(i, at, true); spawned = true }
-        for (i in 0 until carN) {
-            cD[i] += cV[i] * dt * 1000f
-            val z = cD[i] - at
-            if (z < -2f || z > 90f) spawn(i, at, false)
-        }
     }
 
     // ---- drawing ----
-    private val shaders = kit.facades.map { BitmapShader(it, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT) }
-    private val roofShader = BitmapShader(kit.roof, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-    private val streetShader = BitmapShader(kit.streets, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-    private val boardShaders = kit.boards.map { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
-    /** Dark towards the depths: clear above the path, the abyss's colour far below. Unit space, down. */
-    private val depthShade = LinearGradient(0f, 0f, 0f, 1f,
-        intArrayOf(0x00000000, abyss.copy(alpha = 0.55f).toArgb(), abyss.copy(alpha = 0.92f).toArgb()), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
-    private val tex = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val add = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
-    private val shade = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** A face, light at its top and dark towards the depths. Unit space, down the face. */
+    private val frontShade = LinearGradient(0f, 0f, 0f, 1f,
+        intArrayOf(0xFF3E309F.toInt(), 0xFF221A6C.toInt(), 0xFF110B44.toInt(), deepC.toArgb()),
+        floatArrayOf(0f, 0.03f, 0.3f, 0.85f), Shader.TileMode.CLAMP)
+    /** The face to the path: in its own shade. */
+    private val sideShade = LinearGradient(0f, 0f, 0f, 1f,
+        intArrayOf(0xFF2C2282.toInt(), 0xFF160F52.toInt(), 0xFF0A0630.toInt(), deepC.toArgb()),
+        floatArrayOf(0f, 0.03f, 0.3f, 0.85f), Shader.TileMode.CLAMP)
+    private val face = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND
         xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
     }
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
-    private val glowShaders = HashMap<Int, RadialGradient>()
     private val path = Path()
     private val m = Matrix()
     private val m2 = Matrix()
     private val src = FloatArray(8)
     private val dst = FloatArray(8)
+    private val wc = FloatArray(12)
     private val filters = HashMap<Int, ColorMatrixColorFilter>()
 
-    /** Its texture's colours, [bright] times, with [fog] of the haze over them. */
+    /** Its colours, [bright] times, with [fog] of the haze over them. */
     private fun filter(bright: Float, fog: Float): ColorMatrixColorFilter {
         val bi = (bright * 24f).roundToInt().coerceIn(0, 48)
         val fi = (fog * 31f).roundToInt().coerceIn(0, 31)
@@ -304,12 +237,9 @@ internal class City(
         }
     }
 
-    /**
-     * A quad of the world, its corners (x, z, up) in [wc], textured by
-     * [shader] with the texture's (u, v) at each corner in [tc]: drawn in true
-     * perspective. Leaves [m] the texture-to-screen matrix, for more passes.
-     */
-    private fun quad(c: Canvas, wc: FloatArray, tc: FloatArray, paint: Paint) {
+    /** The quad of the world in [wc] (x, z, up at each corner) into [path], and the
+     * mapping from [src] (a point on the face at each corner) to the screen into [m]. */
+    private fun quad(): Boolean {
         path.reset()
         for (i in 0 until 4) {
             p(wc[i * 3], wc[i * 3 + 1], wc[i * 3 + 2])
@@ -317,69 +247,98 @@ internal class City(
             if (i == 0) path.moveTo(ox, oy) else path.lineTo(ox, oy)
         }
         path.close()
-        if (!m.setPolyToPoly(tc, 0, dst, 0, 4)) return
-        (paint.shader as? BitmapShader)?.setLocalMatrix(m)
-        c.drawPath(path, paint)
+        return m.setPolyToPoly(src, 0, dst, 0, 4)
     }
 
-    private val wc = FloatArray(12)
+    /** A wall (its corners in [wc], 0 at its top and 1 at its foot in [src]),
+     * shaded down its height in its own perspective. */
+    private fun wall(c: Canvas, shade: LinearGradient, bright: Float, fog: Float) {
+        if (!quad()) return
+        shade.setLocalMatrix(m)
+        face.shader = shade
+        face.colorFilter = filter(bright, fog)
+        c.drawPath(path, face)
+        face.shader = null
+        face.colorFilter = null
+    }
 
-    /** The streets far below, going by; under everything. */
-    fun drawGround(c: Canvas, now: Float, reveal: Float) {
+    /** The grid far below, going by; under everything. */
+    fun drawGround(c: Canvas, now: Float, reveal: Float, beat: Float) {
         val at = now * v
-        val ppu = kit.streets.width / 32f
-        val z0 = 2f; val z1 = 40f
-        // Any four points of the plane give its mapping; the streets cover the
-        // band of the screen between the near edge and the horizon.
-        val xs = floatArrayOf(-10f, 10f, 10f, -10f)
-        val zs = floatArrayOf(z0, z0, z1, z1)
-        for (i in 0 until 4) {
-            p(xs[i], zs[i], -ground)
-            dst[i * 2] = ox; dst[i * 2 + 1] = oy
-            src[i * 2] = xs[i] * ppu + ppu * 0f
-            src[i * 2 + 1] = -(at + zs[i]) * ppu
-        }
-        if (!m.setPolyToPoly(src, 0, dst, 0, 4)) return
-        streetShader.setLocalMatrix(m)
-        tex.shader = streetShader
-        tex.alpha = 255
-        tex.colorFilter = filter(0.45f + 0.35f * min(1f, energy) * reveal, 0f)
         p(0f, 0f, -ground)
         val yNear = min(oy, h + 40f)
-        val yFar = hy + 1f
-        c.drawRect(-w * 0.2f, yFar, w * 1.2f, yNear, tex)
-        tex.colorFilter = null
-        // The haze over it, thicker far off: a gradient down the screen, the
-        // streets' distance being the same along each row.
-        val g = groundFog ?: run {
-            val n = 10
-            val ys = FloatArray(n); val cs = IntArray(n)
-            for (i in 0 until n) {
-                val z = 2f * (300f / 2f).pow(i / (n - 1f))
-                p(0f, z, -ground)
-                ys[i] = oy - lift
-                val f = fog(z + ground * 0.6f)
-                cs[i] = lerpC(deepC, fogC, smoothstep(30f, 200f, z)).copy(alpha = f * 0.98f).toArgb()
-            }
-            val top = ys[n - 1]; val bot = ys[0]
-            val pos = FloatArray(n) { (ys[n - 1 - it] - top) / (bot - top) }
-            val col = IntArray(n) { cs[n - 1 - it] }
-            LinearGradient(0f, top, 0f, bot, col, pos, Shader.TileMode.CLAMP).also { groundFog = it }
-        }
+        val yFar = hy - 1f
         m2.reset(); m2.setTranslate(0f, lift)
-        g.setLocalMatrix(m2)
-        shade.shader = g
-        c.drawRect(-w * 0.2f, yFar - 2f, w * 1.2f, yNear, shade)
-        shade.shader = null
+        // The depths, dark near, the haze at the horizon.
+        val g0 = groundFill ?: gradientDown().also { groundFill = it }
+        g0.setLocalMatrix(m2)
+        fill.shader = g0
+        c.drawRect(-w * 0.2f, yFar, w * 1.2f, yNear, fill)
+        fill.shader = null
+        // The grid: lines across, going by, and lines along to the horizon.
+        val e = energy * reveal
+        val glowK = if (calm) 0.4f else 1f
+        val a = (0.3f + 0.35f * e + 0.35f * beat * glowK) * reveal
+        val cell = 3f
+        val off = ((at % cell) + cell) % cell
+        line.color = look.glow.toArgb()
+        var z = cell - off
+        while (z < 130f) {
+            if (z > 4f) {
+                p(-90f, z, -ground); val x0 = ox; val y = oy
+                p(90f, z, -ground)
+                line.strokeWidth = max(dens, unit * k(z) * 0.05f)
+                line.alpha = (a * 255f).toInt().coerceIn(0, 255)
+                c.drawLine(x0, y, ox, y, line)
+            }
+            z += cell
+        }
+        val n = if (rich) 16 else 10
+        for (i in -n..n) {
+            val x = i * cell
+            p(x, 4f, -ground); val x0 = ox; val y0 = oy
+            p(x, 200f, -ground)
+            line.strokeWidth = max(dens, unit * k(4f) * 0.05f)
+            line.alpha = (a * 0.8f * 255f).toInt().coerceIn(0, 255)
+            c.drawLine(x0, y0, ox, oy, line)
+        }
+        // The haze over it, thicker far off. The grid's distance is the same
+        // along each row of the screen, so a gradient down the screen.
+        val g1 = groundFog ?: run {
+            val n2 = 10
+            val ys = FloatArray(n2); val cs = IntArray(n2)
+            for (i in 0 until n2) {
+                val zz = 2f * (300f / 2f).pow(i / (n2 - 1f))
+                p(0f, zz, -ground)
+                ys[i] = oy - lift
+                cs[i] = fogC.copy(alpha = fog(zz + ground * 0.4f)).toArgb()
+            }
+            val top = ys[n2 - 1]; val bot = ys[0]
+            LinearGradient(0f, top, 0f, bot, IntArray(n2) { cs[n2 - 1 - it] }, FloatArray(n2) { (ys[n2 - 1 - it] - top) / (bot - top) }, Shader.TileMode.CLAMP)
+                .also { groundFog = it }
+        }
+        g1.setLocalMatrix(m2)
+        fill.shader = g1
+        c.drawRect(-w * 0.2f, yFar, w * 1.2f, yNear, fill)
+        fill.shader = null
     }
     private var groundFog: LinearGradient? = null
+    private var groundFill: LinearGradient? = null
 
-    /** The towers, the gates, the traffic: after the far skyline, before the path. */
-    fun draw(c: Canvas, now: Float, reveal: Float, beat: Float, bar: Float, pump: Float) {
+    /** The depths down the screen: the haze at the horizon, dark towards the near edge. */
+    private fun gradientDown(): LinearGradient {
+        p(0f, 6f, -ground); val y0 = oy - lift
+        p(0f, 60f, -ground); val y1 = oy - lift
+        return LinearGradient(0f, hy, 0f, y0, intArrayOf(fogC.toArgb(), deepC.toArgb(), deepC.toArgb()),
+            floatArrayOf(0f, ((y1 - hy) / (y0 - hy)).coerceIn(0.01f, 0.99f), 1f), Shader.TileMode.CLAMP)
+    }
+
+    /** The blocks and the gates: after the far skyline, before the path. */
+    fun draw(c: Canvas, now: Float, reveal: Float, beat: Float, bar: Float) {
         val at = now * v
         val hc = (planeY - hy) / unit           // the camera's height above the path
         val e = energy * reveal
-        val glowK = if (calm) 0.5f else 1f
+        val glowK = if (calm) 0.4f else 1f
         for ((row, side) in rows) {
             // The first in view, then far to near.
             var lo = 0; var hi = row.size
@@ -387,192 +346,113 @@ internal class City(
             while (lo < hi) { val mid = (lo + hi) ushr 1; if (row.d1[mid] < nearD) lo = mid + 1 else hi = mid }
             var last = lo
             while (last < row.size && row.d0[last] < at + Z_FAR) last++
-            for (i in last - 1 downTo lo) tower(c, row, i, side, at, hc, e, beat, bar, pump, glowK)
+            for (i in last - 1 downTo lo) block(c, row, i, side, at, hc, e, beat, bar, glowK)
         }
-        traffic(c, at, e)
         drawGates(c, now, e, beat, glowK)
     }
 
-    private fun tower(c: Canvas, r: Row, i: Int, side: Float, at: Float, hc: Float, e: Float, beat: Float, bar: Float, pump: Float, glowK: Float) {
+    private fun block(c: Canvas, r: Row, i: Int, side: Float, at: Float, hc: Float, e: Float, beat: Float, bar: Float, glowK: Float) {
         val z0 = r.d0[i] - at
         val z1 = r.d1[i] - at
-        val zc = max(z0, Z_NEAR * camD + 0.01f)
-        val top = r.top[i]
+        val zn = Z_NEAR * camD + 0.01f
+        val zc = max(z0, zn)
+        // The skyline bounces to the music: the near blocks more.
+        val lvl = lv[r.band[i]]
+        val top = r.top[i] + (if (r.near) 2.4f else 3.5f) * lvl * e * (if (calm) 0.4f else 1f)
         val xi = r.x0[i] * side
         val xo = r.x1[i] * side
-        val sh = shaders[r.style[i]]
         val f0 = fog(max(0f, z0))
-        val px = PX
-        // How bright: the face to the path catches less light than the front.
-        val lit = 0.5f + 0.24f * e
-        val pulse = (0.08f + 0.3f * e + 0.3f * pump * glowK) * e
+        val fm = fog(max(0f, (zc + z1) * 0.5f))
+        val bright = 0.75f + 0.35f * e
+        // On a face, 0 is its top and 1 its foot, for the shade down it.
+        val foot = 1f / (top + ground)
         // The face to the path.
         if (z1 > zc) {
             wc[0] = xi; wc[1] = zc; wc[2] = top
             wc[3] = xi; wc[4] = z1; wc[5] = top
             wc[6] = xi; wc[7] = z1; wc[8] = -ground
             wc[9] = xi; wc[10] = zc; wc[11] = -ground
-            val ua = r.u[i] + (r.d0[i] + (zc - z0)) * px * -side
-            val ub = r.u[i] + r.d1[i] * px * -side
-            src[0] = ua; src[1] = 0f; src[2] = ub; src[3] = 0f
-            src[4] = ub; src[5] = (top + ground) * px; src[6] = ua; src[7] = (top + ground) * px
-            val fm = fog(max(0f, (zc + z1) * 0.5f))
-            face(c, sh, lit * 0.72f, fm, pulse * 0.85f, top)
-            val b = r.board[i]
-            if (b >= 0 && z1 - zc > 2.8f) board(c, b, xi - side * 0.02f, z0, top, fm, e, beat, glowK)
+            src[0] = zc * foot; src[1] = 0f; src[2] = z1 * foot; src[3] = 0f
+            src[4] = z1 * foot; src[5] = 1f; src[6] = zc * foot; src[7] = 1f
+            wall(c, sideShade, bright, fm)
         }
         // Its front.
-        if (z0 > Z_NEAR * camD + 0.01f) {
+        if (z0 > zn) {
             wc[0] = xi; wc[1] = z0; wc[2] = top
             wc[3] = xo; wc[4] = z0; wc[5] = top
             wc[6] = xo; wc[7] = z0; wc[8] = -ground
             wc[9] = xi; wc[10] = z0; wc[11] = -ground
-            val ua = r.u[i] + 37f
-            val ub = ua + (r.x1[i] - r.x0[i]) * px
-            src[0] = ua; src[1] = 0f; src[2] = ub; src[3] = 0f
-            src[4] = ub; src[5] = (top + ground) * px; src[6] = ua; src[7] = (top + ground) * px
-            face(c, sh, lit, f0, pulse, top)
+            src[0] = xi * foot; src[1] = 0f; src[2] = xo * foot; src[3] = 0f
+            src[4] = xo * foot; src[5] = 1f; src[6] = xi * foot; src[7] = 1f
+            wall(c, frontShade, bright, f0)
         }
         // Its roof, seen from above.
-        if (top < hc - 0.3f && z1 > zc) {
-            wc[0] = xi; wc[1] = zc; wc[2] = top
-            wc[3] = xo; wc[4] = zc; wc[5] = top
-            wc[6] = xo; wc[7] = z1; wc[8] = top
-            wc[9] = xi; wc[10] = z1; wc[11] = top
-            for (j in 0 until 4) { src[j * 2] = wc[j * 3] * px; src[j * 2 + 1] = -(wc[j * 3 + 1] + at) * px }
-            tex.shader = roofShader
-            tex.colorFilter = filter((0.5f + 0.3f * e) * (1f - depthAt(top) * 0.9f), fog(max(0f, (zc + z1) * 0.5f)))
-            quad(c, wc, src, tex)
-            tex.colorFilter = null
+        val roof = top < hc - 0.3f && z1 > zc
+        if (roof) {
+            path.reset()
+            p(xi, zc, top); path.moveTo(ox, oy)
+            p(xo, zc, top); path.lineTo(ox, oy)
+            p(xo, z1, top); path.lineTo(ox, oy)
+            p(xi, z1, top); path.lineTo(ox, oy)
+            path.close()
+            val d = ((2f - top) / (ground * 0.7f + 2f)).coerceIn(0f, 1f)
+            fill.color = lerpC(lerpC(roofC, deepC, d * 0.8f), fogC, fm).toArgb()
+            c.drawPath(path, fill)
         }
-        // Neon down its edge to the path and round its crown; a beacon on the tall ones.
-        val nc = r.neon[i]
-        if (nc != 0 && z0 > Z_NEAR * camD) {
-            val a = (0.35f + 0.55f * e + 0.3f * beat * glowK) * (1f - f0)
-            if (a > 0.02f) {
-                val kk = k(z0)
-                p(xi, z0, top); val tx = ox; val ty = oy
-                p(xi, z0, max(-ground, top - 26f)); val by = oy
-                p(xo, z0, top); val rx = ox
-                neonLine(c, tx, by, tx, ty, nc, a, kk)
-                neonLine(c, tx, ty, rx, ty, nc, a, kk)
-                p(xi, max(zc, z0), top); val ax = ox; val ay = oy
-                p(xi, z1, top)
-                neonLine(c, ax, ay, ox, oy, nc, a * 0.8f, kk)
-            }
+        // Its edges in neon: the outline it shows, as bright as its beat.
+        if (!r.near && fm > 0.8f) return
+        val col = edgeC[r.edge[i]]
+        val flash = beat * (0.35f + 0.65f * min(1f, lvl * 1.4f)) * glowK
+        val a = (if (r.near) 0.4f + 0.4f * e + 0.6f * flash else 0.18f + 0.22f * e + 0.25f * flash) * (1f - fm)
+        if (a < 0.02f) return
+        val kk = k(max(zc, z0))
+        val down = top - 3.5f
+        if (z0 > zn) {
+            p(xi, z0, top); val ax = ox; val ay = oy
+            p(xo, z0, top); val bx = ox
+            neon(c, ax, ay, bx, ay, col, a, kk)
+            p(xi, z0, down); neon(c, ax, ay, ox, oy, col, a, kk)
+            fade(c, xi, z0, down, col, a, kk)
+            if (!roof) { p(xo, z0, down); neon(c, bx, ay, ox, oy, col, a * 0.7f, kk) }
         }
-        if (top > 16f && z0 > 0f) {
-            val a = (0.25f + 0.75f * bar) * (1f - f0) * min(1f, e * 1.5f)
-            p(xi, z0, top + 0.15f)
-            glow(c, ox, oy, max(dens * 3f, unit * k(z0) * 0.45f), 0xFFFF2E4D.toInt(), a)
+        p(xi, zc, top); val sx = ox; val sy = oy
+        p(xi, z1, top); val ex = ox; val ey = oy
+        neon(c, sx, sy, ex, ey, col, a, kk)
+        p(xi, z1, down); neon(c, ex, ey, ox, oy, col, a * 0.6f, k(z1))
+        if (roof) {
+            p(xo, z1, top); neon(c, ex, ey, ox, oy, col, a * 0.6f, k(z1))
+            val fx = ox; val fy = oy
+            p(xo, zc, top); neon(c, fx, fy, ox, oy, col, a * 0.6f, kk)
         }
-    }
-
-    /** 0..1: how far down into the dark a height is. */
-    private fun depthAt(up: Float) = ((2f - up) / (ground * 0.7f + 2f)).coerceIn(0f, 1f)
-
-    /** A face (its corners in [wc], its texture in [src]): its texture, darker
-     * towards the depths, its windows lit to the music. */
-    private fun face(c: Canvas, sh: BitmapShader, bright: Float, fog: Float, pulse: Float, top: Float) {
-        tex.shader = sh
-        tex.colorFilter = filter(bright, fog)
-        quad(c, wc, src, tex)
-        tex.colorFilter = null
-        // The depths: a gradient down the face, in its own perspective.
-        val va = (top - 2f) * PX
-        val vb = (top + ground * 0.7f) * PX
-        m2.set(m)
-        m2.preTranslate(0f, va)
-        m2.preScale(1f, vb - va)
-        depthShade.setLocalMatrix(m2)
-        shade.shader = depthShade
-        shade.alpha = ((1f - fog) * 255f).toInt()
-        c.drawPath(path, shade)
-        shade.shader = null
-        shade.alpha = 255
-        // The windows, lit again on top: as bright as the music.
-        if (pulse > 0.02f && fog < 0.85f) {
-            sh.setLocalMatrix(m)
-            add.shader = sh
-            add.alpha = (pulse * (1f - fog) * 255f).toInt().coerceIn(0, 255)
-            c.drawPath(path, add)
-            add.shader = null
+        if (r.crown[i]) {
+            val cu = top - 1.4f
+            val ca = a * (0.5f + 0.5f * bar * glowK)
+            p(xi, zc, cu); val cx0 = ox; val cy0 = oy
+            p(xi, z1, cu); neon(c, cx0, cy0, ox, oy, col, ca, kk)
+            if (z0 > zn) { p(xi, z0, cu); val fx = ox; val fy = oy; p(xo, z0, cu); neon(c, fx, fy, ox, oy, col, ca, kk) }
         }
     }
 
-    private fun board(c: Canvas, b: Int, x: Float, z0: Float, top: Float, fog: Float, e: Float, beat: Float, glowK: Float) {
-        val za = z0 + 0.4f
-        val zb = za + 2.6f
-        val ub = min(top - 1f, 7.4f)
-        val ua = ub - 5.2f
-        if (za < Z_NEAR * camD) return
-        wc[0] = x; wc[1] = za; wc[2] = ub
-        wc[3] = x; wc[4] = zb; wc[5] = ub
-        wc[6] = x; wc[7] = zb; wc[8] = ua
-        wc[9] = x; wc[10] = za; wc[11] = ua
-        val bm = kit.boards[b]
-        src[0] = 0f; src[1] = 0f; src[2] = bm.width.toFloat(); src[3] = 0f
-        src[4] = bm.width.toFloat(); src[5] = bm.height.toFloat(); src[6] = 0f; src[7] = bm.height.toFloat()
-        tex.shader = boardShaders[b]
-        tex.colorFilter = filter(0.55f + 0.5f * e, fog)
-        quad(c, wc, src, tex)
-        tex.colorFilter = null
-        val a = (0.15f + 0.45f * beat * glowK) * e * (1f - fog)
-        if (a > 0.02f) {
-            boardShaders[b].setLocalMatrix(m)
-            add.shader = boardShaders[b]
-            add.alpha = (a * 255f).toInt().coerceIn(0, 255)
-            c.drawPath(path, add)
-            add.shader = null
+    /** An edge going down into the depths, fading as it goes. */
+    private fun fade(c: Canvas, x: Float, z: Float, from: Float, col: Int, a: Float, kk: Float) {
+        var u = from
+        var f = 0.55f
+        while (f > 0.06f && u > -ground) {
+            p(x, z, u); val x0 = ox; val y0 = oy
+            p(x, z, u - 4f)
+            neon(c, x0, y0, ox, oy, col, a * f, kk)
+            u -= 4f; f *= 0.55f
         }
     }
 
-    private fun neonLine(c: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, col: Int, a: Float, kk: Float) {
-        val wd = max(dens * 1.2f, unit * kk * 0.05f)
+    private fun neon(c: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, col: Int, a: Float, kk: Float) {
+        val wd = max(dens * 1.1f, unit * kk * 0.045f)
         line.color = col
-        line.strokeWidth = wd * 7f; line.alpha = (a * 0.16f * 255f).toInt().coerceIn(0, 255)
+        line.strokeWidth = wd * 4f; line.alpha = (a * 0.22f * 255f).toInt().coerceIn(0, 255)
         c.drawLine(x0, y0, x1, y1, line)
-        line.strokeWidth = wd * 2.6f; line.alpha = (a * 0.45f * 255f).toInt().coerceIn(0, 255)
-        c.drawLine(x0, y0, x1, y1, line)
-        line.color = 0xFFFFFFFF.toInt()
-        line.strokeWidth = wd; line.alpha = (a * 0.8f * 255f).toInt().coerceIn(0, 255)
+        line.strokeWidth = wd; line.alpha = (a * 255f).toInt().coerceIn(0, 255)
         c.drawLine(x0, y0, x1, y1, line)
     }
-
-    private fun glow(c: Canvas, x: Float, y: Float, r: Float, col: Int, a: Float) {
-        if (a < 0.01f || r < 0.5f) return
-        val g = glowShaders.getOrPut(col) {
-            RadialGradient(0f, 0f, 1f, intArrayOf(0xFFFFFFFF.toInt(), col, col and 0x00FFFFFF), floatArrayOf(0f, 0.18f, 1f), Shader.TileMode.CLAMP)
-        }
-        m2.reset(); m2.setScale(r, r); m2.postTranslate(x, y)
-        g.setLocalMatrix(m2)
-        glowPaint.shader = g
-        glowPaint.alpha = (a.coerceIn(0f, 1f) * 255f).toInt()
-        c.drawCircle(x, y, r, glowPaint)
-        glowPaint.shader = null
-    }
-
-    private fun traffic(c: Canvas, at: Float, e: Float) {
-        for (i in 0 until carN) {
-            val z = cD[i] - at
-            if (z < 0.3f || z > 85f) continue
-            val coming = cV[i] < 0f
-            val f = fog(z)
-            val a = (0.35f + 0.35f * e) * (1f - f * 0.8f)
-            if (a < 0.03f) continue
-            val col = if (coming) 0xFFEAF2FF.toInt() else 0xFFFF3355.toInt()
-            val kk = k(z)
-            val r = max(dens * 1.1f, unit * kk * 0.045f)
-            for (j in 0 until 2) {
-                p(cX[i] + (if (j == 0) -0.1f else 0.1f), z, cUp[i])
-                glow(c, ox, oy, r * 3f, col, a)
-            }
-            p(cX[i], z, cUp[i])
-            glow(c, ox, oy, r * 9f, col, a * 0.22f)
-        }
-    }
-
-    private fun abs1(x: Float) = if (x < 0f) -x else x
 
     private fun drawGates(c: Canvas, now: Float, e: Float, beat: Float, glowK: Float) {
         if (gates.isEmpty()) return
@@ -590,30 +470,26 @@ internal class City(
                 // A flash as the orb goes through.
                 val through = exp(-(z * z) / 0.6f)
                 val a = (0.55f + 0.45f * beat * glowK + 0.6f * through * glowK) * (0.6f + 0.4f * e) * (1f - 0.6f * f) * near
-                val col = if (i % 2 == 0) look.glow.toArgb() else look.accent.toArgb()
-                val kk = k(z)
+                val col = edgeC[(i + 1) % 2]
+                val gk = max(k(z) * 3f, 0.25f)
                 val hw = 2.75f
                 val topU = 3.3f
                 p(-hw, z, topU); val lx = ox; val ty = oy
                 p(hw, z, topU); val rx = ox
                 p(-hw, z, -ground); val by = oy
-                val gk = max(kk * 3f, 0.25f)
-                neonLine(c, lx, by, lx, ty, col, a, gk)
-                neonLine(c, rx, by, rx, ty, col, a, gk)
-                neonLine(c, lx, ty, rx, ty, col, a, gk)
+                neon(c, lx, by, lx, ty, col, a, gk)
+                neon(c, rx, by, rx, ty, col, a, gk)
+                neon(c, lx, ty, rx, ty, col, a, gk)
                 // A second frame just inside, the gate's depth.
                 p(-hw + 0.25f, z + 0.3f, topU - 0.25f); val ix = ox; val iy = oy
-                p(hw - 0.25f, z + 0.3f, topU - 0.25f); val jx = ox
-                neonLine(c, ix, iy, jx, iy, col, a * 0.5f, gk * 0.6f)
+                p(hw - 0.25f, z + 0.3f, topU - 0.25f)
+                neon(c, ix, iy, ox, iy, col, a * 0.5f, gk * 0.6f)
                 // A chevron on the beam, pointing the way.
                 p(-0.5f, z, topU); val c0x = ox
                 p(0f, z, topU - 0.5f); val c1x = ox; val c1y = oy
                 p(0.5f, z, topU); val c2x = ox
-                neonLine(c, c0x, ty, c1x, c1y, col, a, gk * 0.8f)
-                neonLine(c, c1x, c1y, c2x, ty, col, a, gk * 0.8f)
-                glow(c, (lx + rx) / 2f, ty, (rx - lx) * 0.4f, col, a * 0.3f)
-                glow(c, lx, ty, (rx - lx) * 0.12f, col, a * 0.5f)
-                glow(c, rx, ty, (rx - lx) * 0.12f, col, a * 0.5f)
+                neon(c, c0x, ty, c1x, c1y, col, a, gk * 0.8f)
+                neon(c, c1x, c1y, c2x, ty, col, a, gk * 0.8f)
             }
             i++
         }
@@ -629,9 +505,7 @@ internal class City(
     companion object {
         /** Nearest a thing is drawn, in camera distances (behind the orb: negative). */
         const val Z_NEAR = -0.6f
-        /** Farthest a tower is drawn, tile widths. */
+        /** Farthest a block is drawn, tile widths. */
         const val Z_FAR = 90f
-        /** The facades' pixels per world unit: a floor is 64 px, so 0.4 of a column. */
-        const val PX = 160f
     }
 }
