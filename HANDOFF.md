@@ -90,6 +90,15 @@ achievements, settings.  Campaign.kt: the rules.
   groove:35-47,build:48-52,advanced:53-63,breather:64-71,groove:72-78,
   advanced:79-87,breather:88-89,advanced:90-95,groove:96-101,
   finale:102-104"`.
+  Level 09 (Riptide, the song "Tidal Sway", 97 BPM dembow: its 3-3-2 low
+  end reads as 129, so the tempo is given; tags stripped with
+  `ffmpeg -map 0:a -map_metadata -1 -c:a copy`): `LEVEL_NUMBER=9
+  LEVEL_TITLE=Riptide LEVEL_SONG="Tidal Sway" LEVEL_WORLD=riptide
+  LEVEL_AUDIO=tidal-sway.mp3 LEVEL_BPM=97 LEVEL_PLAN="opening:0-2,build:3-6,
+  groove:7-21,breather:22-23,groove:24-31,advanced:32-39,breather:40-43,
+  build:44-49,advanced:50-61,groove:62-65,finale:66-70"`. Its world is new
+  in 8.6.0 (`World.RIPTIDE`, make_worlds.py "riptide", `Board.drawTide`), so
+  its publish.json asks for client 48.
   Over ~135 BPM the orb crosses only one column an eighth, so Hard walks
   the columns there (`walkLanes`): the beats sweep across and each eighth
   steps towards the next. Slower songs keep the thumbs' kick lanes.

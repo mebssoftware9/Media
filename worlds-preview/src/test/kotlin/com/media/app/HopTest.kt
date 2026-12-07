@@ -17,7 +17,7 @@ class HopTest {
 
     private fun each(f: (String, Difficulty, Map<Difficulty, Chart>, HopPath) -> Unit) {
         for ((folder, dir) in listOf("level-01" to File(root, "level-01"), "level-02" to File(root, "level-02"), "level-03" to File("../online-levels/level-03"), "level-04" to File("../online-levels/level-04")) +
-            (5..8).map { "level-0$it" to File("../online-levels/level-0$it") }) {
+            (5..9).map { "level-0$it" to File("../online-levels/level-0$it") }) {
             val level = LevelManifest.parse(File(dir, "level.json").readText())
             val charts = level.charts.mapValues { (_, file) -> ChartFile.parse(File(dir, file.path).readText(), level) }
             for (d in Difficulty.entries) f("$folder ${d.label}", d, charts, HopPath.of(charts, d))

@@ -30,7 +30,8 @@ enum class World(
     AFTERSHOCK("aftershock", "Aftershock", "Crimson ruins after the storm", 0xFFFF4D6D.toInt(), 0xFFFFC857.toInt(), 0xFF1A050B.toInt()),
     MIRAGE("mirage", "Mirage", "Rose-gold dunes under a slatted sun", 0xFFFF5FA2.toInt(), 0xFFFFB547.toInt(), 0xFF1C0716.toInt()),
     REACTOR("reactor", "Reactor", "A green core humming over the city", 0xFF39FF88.toInt(), 0xFF22D3EE.toInt(), 0xFF03140C.toInt()),
-    ECLIPSE("eclipse", "Eclipse", "A black sun ringed in gold", 0xFFFFC94D.toInt(), 0xFFFFF1CC.toInt(), 0xFF04040E.toInt());
+    ECLIPSE("eclipse", "Eclipse", "A black sun ringed in gold", 0xFFFFC94D.toInt(), 0xFFFFF1CC.toInt(), 0xFF04040E.toInt()),
+    RIPTIDE("riptide", "Riptide", "A turquoise sea under a magenta moon", 0xFF2DD4BF.toInt(), 0xFFFF4FA8.toInt(), 0xFF021418.toInt());
 
     companion object {
         /** The world a level's manifest names (its world_id); Deep Impact if it names none we know. */
@@ -75,7 +76,8 @@ object Campaign {
         CampaignLevel(5, "Aftershock", World.AFTERSHOCK, Unlock.ThreeStarsAnywhere(), null),
         CampaignLevel(6, "Mirage", World.MIRAGE, Unlock.Complete(5), null),
         CampaignLevel(7, "Reactor", World.REACTOR, Unlock.StarsIn(6, 2), null),
-        CampaignLevel(8, "Eclipse", World.ECLIPSE, Unlock.Complete(7), null)
+        CampaignLevel(8, "Eclipse", World.ECLIPSE, Unlock.Complete(7), null),
+        CampaignLevel(9, "Riptide", World.RIPTIDE, Unlock.Complete(8), null)
     )
 
     /** The campaign: the levels in the game, then those the online catalogue has (see [merge]). */

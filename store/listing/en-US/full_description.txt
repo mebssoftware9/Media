@@ -1,7 +1,7 @@
 Hopsody is a free rhythm game where you hop a ball to the beat of the music. Every tile is a note of the song: swipe to move the ball, land on each tile on the beat, build your combo and chase three stars on every song.
 
 MUSIC BALL GAME WITH EDM BEATS
-• 8 levels, each with its own EDM song and neon world
+• 9 levels, each with its own EDM song and neon world
 • The ball bounces on every beat of the music: follow the rhythm and land on the tiles
 • Easy, Normal and Hard on every song: a relaxing music game or a hard rhythm game challenge
 • Perfect, Great and Good hits, a combo multiplier up to x2 and 3 stars per song

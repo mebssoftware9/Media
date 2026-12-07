@@ -551,6 +551,14 @@ WORLDS = {
         cloud=["#0B0C1E", "#2B2950", "#8C7A5A", "#FFF1D0"],
         rock=["#04040C", "#141532", "#3D3A66"], grass=["#101030", "#FFD27A"], leaf=["#6B5A2E", "#E0B75A", "#FFF3D1"],
         city=["#06061A", "#1A1A3D"], windows=["#FFE3A3", "#FFFFFF"], neon="#FFD27A"),
+    # Level 09: a turquoise sea of swell under a magenta moon, blossoms on the islands.
+    "riptide": dict(
+        seed=909, far="dune",
+        sky=["#020E16", "#053845", "#0E8C8C", "#FF5FB0"], glow="#FF9FD0", nebula=["#14B8A6", "#EC4899"],
+        moon=None, moonglow="#FF9FD0",
+        cloud=["#04232E", "#0F766E", "#5EEAD4", "#F0FFFB"],
+        rock=["#03131A", "#0B3B45", "#1F7A80"], grass=["#073A3F", "#2DD4BF"], leaf=["#BE185D", "#F472B6", "#FFE4F1"],
+        city=["#052430", "#0E4B5A"], windows=["#5EEAD4", "#F9A8D4"], neon="#2DD4BF"),
 }
 
 

@@ -209,3 +209,6 @@ class Level07Test : BundledLevelTest("level-07", 7, "Reactor", World.REACTOR, 14
 
 /** Level 08: online, the second take of Controlled Impact, 155.5 BPM drifting up a little. */
 class Level08Test : BundledLevelTest("level-08", 8, "Eclipse", World.ECLIPSE, 154.5f..156.5f, online = true)
+
+/** Level 09: online, Tidal Sway at 97 BPM, a dembow groove (its 3-3-2 low end reads as 129: the tempo is given), notes on its click. */
+class Level09Test : BundledLevelTest("level-09", 9, "Riptide", World.RIPTIDE, 96.5f..97.5f, online = true)

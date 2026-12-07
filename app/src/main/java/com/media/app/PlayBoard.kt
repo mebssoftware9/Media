@@ -91,6 +91,7 @@ class HopLook(
             World.MIRAGE -> HopLook(arrayOf(Color(0xFFFF5FA2), Color(0xFFFFB547), Color(0xFFFF8A5C), Color(0xFFC084FC)), Color(0xFFFFD08A), Color(0xFFFFE9D6), Color(0xFFFFB36B))
             World.REACTOR -> HopLook(arrayOf(Color(0xFF39FF88), Color(0xFF22D3EE), Color(0xFFC6FF3D), Color(0xFF5B8CFF)), Color(0xFF9DFFC9), Color(0xFFD1FAE5), Color(0xFF4BFFB0))
             World.ECLIPSE -> HopLook(arrayOf(Color(0xFFFFC94D), Color(0xFFFF8A3D), Color(0xFFF5EBD0), Color(0xFF8B9CFF)), Color(0xFFFFD27A), Color(0xFFFFF3D1), Color(0xFFC99A4A))
+            World.RIPTIDE -> HopLook(arrayOf(Color(0xFF2DD4BF), Color(0xFFFF4FA8), Color(0xFFFFD166), Color(0xFF60A5FA)), Color(0xFFFF9FD0), Color(0xFFCFFFF6), Color(0xFFFF5FB0))
         }
     }
 }
@@ -437,7 +438,11 @@ class Board(
 
     // ------------------------------------------------------------ draw --
 
+    /** The song time being drawn: what the set pieces keep the beat to. */
+    private var songNow = 0f
+
     fun draw(ds: DrawScope, now: Float): Unit = with(ds) {
+        songNow = now
         val open = if (resumed) 1f else opened(now)
         val sh = shake * shake * dp(7f)
         val shx = if (sh > 0.1f) sin(t * 63f) * sh else 0f
@@ -517,6 +522,7 @@ class Board(
             World.MIRAGE -> drawSun(ds, dx)
             World.REACTOR -> ds.clipRect(bottom = hy + dp(1f)) { drawReactor(this, dx) }
             World.ECLIPSE -> ds.clipRect(bottom = hy + dp(1f)) { drawEclipse(this, dx) }
+            World.RIPTIDE -> ds.clipRect(bottom = hy + dp(1f)) { drawTide(this, dx) }
             else -> drawPortal(ds, dx)
         }
     }
@@ -566,6 +572,47 @@ class Board(
         drawPath(path, look.tiles[0].copy(alpha = 0.9f * L), style = Stroke(dp(2.8f)))
         glows.draw(this, cx, cy, R * 0.45f, R * 0.45f, Color.White.toArgbInt(), (0.3f + 0.5f * signal.beat) * L)
         drawCircle(look.accent.copy(alpha = (0.6f + 0.4f * signal.beat) * L), R * 0.08f, Offset(cx, cy))
+    }
+
+    /**
+     * Riptide's: a magenta moon low over the sea, swell lines rolling across
+     * its lower face, and rings of the tide running out from it on the beat.
+     */
+    private fun drawTide(ds: DrawScope, dx: Float): Unit = with(ds) {
+        val R = w * 0.25f
+        val cx = vx + dx
+        val cy = hy - R * 0.62f
+        val L = 0.45f + 0.55f * signal.reveal
+        glows.draw(this, cx, cy, R * 2.5f, R * 1.9f, look.glow.toArgbInt(), (0.3f + 0.3f * signal.low) * L)
+        // The tide's rings: three, one a beat apart, on the song's own beat.
+        val beats = ((songNow - firstBeat) / beat).coerceAtLeast(0f)
+        for (k in 0 until 3) {
+            val age = (beats / 3f + k / 3f) % 1f
+            drawCircle(look.tiles[0].copy(alpha = (1f - age) * 0.55f * L), R * (1.08f + 0.9f * age), Offset(cx, cy), style = Stroke(dp(2.2f) * (1f - age) + dp(0.8f)))
+        }
+        val r = R * (1f + 0.025f * signal.beat)
+        drawCircle(
+            Brush.verticalGradient(listOf(Color(0xFFFFF0F8), look.glow, look.tiles[1]), startY = cy - r, endY = cy + r),
+            r, Offset(cx, cy), alpha = 0.96f * L
+        )
+        // Its seas: soft darker patches.
+        drawCircle(look.tiles[1].copy(alpha = 0.16f * L), r * 0.24f, Offset(cx - r * 0.36f, cy - r * 0.22f))
+        drawCircle(look.tiles[1].copy(alpha = 0.12f * L), r * 0.15f, Offset(cx + r * 0.32f, cy - r * 0.02f))
+        drawCircle(look.tiles[1].copy(alpha = 0.10f * L), r * 0.10f, Offset(cx + r * 0.08f, cy - r * 0.5f))
+        // The swell across its lower half, rolling with the song.
+        for (k in 0 until 4) {
+            val y0 = cy + r * (0.18f + 0.2f * k)
+            val half = kotlin.math.sqrt(max(0f, r * r - (y0 - cy) * (y0 - cy)))
+            if (half < dp(4f)) continue
+            path.reset()
+            val steps = 24
+            for (i in 0..steps) {
+                val x = cx - half + 2f * half * i / steps
+                val y = y0 + sin(i * 0.9f + t * (1.4f + 0.3f * k) + k) * dp(2.2f + 0.8f * signal.mid * 3f)
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            drawPath(path, look.tiles[0].copy(alpha = (0.55f - 0.08f * k) * L), style = Stroke(dp(2.4f - 0.3f * k), cap = StrokeCap.Round))
+        }
     }
 
     /** Eclipse's: a black sun, its corona the song: the bass below, the highs on top. */

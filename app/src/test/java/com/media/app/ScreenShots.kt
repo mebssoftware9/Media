@@ -342,6 +342,8 @@ class ScreenShots {
     @Test fun miragePlay() = onlineBoard("20-mirage-play", 6, Difficulty.NORMAL, 85000f)
     @Test fun reactorPlay() = onlineBoard("21-reactor-hard", 7, Difficulty.HARD, 125000f)
     @Test fun eclipsePlay() = onlineBoard("22-eclipse-hard", 8, Difficulty.HARD, 131000f)
+    @Test fun riptidePlay() = onlineBoard("35-riptide-play", 9, Difficulty.NORMAL, 131000f)
+    @Test fun riptideOpening() = onlineBoard("36-riptide-opening", 9, Difficulty.HARD, 22000f)
 
     @Test fun levelsWithVoidOpen() { finishedLevel01(); shot("16-levels-void-open") { LevelsScreen(onOpen = {}, onTab = {}) } }
 
