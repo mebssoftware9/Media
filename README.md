@@ -71,12 +71,7 @@ from the first launch; the next levels arrive as downloads.
   horizon's glow and light falling down the middle; floating islands of faceted rock with moss,
   hanging roots, crystals and trees in full leaf. The tiles are glass:
   a bevelled pane, a gloss streak, a blooming neon edge, a cut-gem
-  diamond. **Deep Impact is built in 3D** (`City.kt`, no textures: shaded
-  blocks, neon edges, a neon grid far below): the path runs through a
-  city, blocks coming on out of the haze and going by on both sides, laid
-  out to the song (low roofs and the record in full view in the opening
-  and the breathers, a canyon of towers in the drops), the skyline
-  bouncing to the music, a gate of light over the path at each phrase. They move with the
+  diamond. They move with the
   music: islands bob on the beat, beams strike on the bars, stars glint,
   music notes float up, light streams past. The level opens dark and close,
   the world draws back, the orb bounces on its platform through the count
@@ -200,7 +195,6 @@ target 36. Application id `app.devbangs.media`, namespace `com.media.app`.
 | `GameAudio.kt` | ExoPlayer and the clock notes are judged against |
 | `Sfx.kt`, `MenuMusic.kt` | The game's sounds; the last level's song under the menus |
 | `WorldArt.kt`, `Arena.kt` | The worlds' painted layers and postcards; glow sprites and the song's signal |
-| `City.kt` | A world built in 3D round the path (Deep Impact): blocks, the grid below, gates |
 | `PlayBoard.kt`, `PlayScreen.kt` | The world, the path and the orb; the run from preparing to results, drag steering, HUD and pause |
 | `HomeScreen.kt`, `LevelsScreen.kt`, `ResultsScreen.kt`, `HubScreen.kt`, `SettingsScreen.kt` | The other screens, and the tap test |
 | `Progress.kt` | Records, stars, XP, coins, orbs, streak, challenges, achievements, settings (on the phone) |

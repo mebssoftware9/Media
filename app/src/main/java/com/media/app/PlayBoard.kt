@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -133,8 +132,6 @@ class Board(
     private val zFar = 7.5f
     /** How fast the path comes on, tile widths per ms: a tile lookMs away is at the far end. */
     private val v = zFar / lookMs
-    /** Its city, for a world built in 3D round the path. */
-    private val city: City? = if (art != null && world == World.DEEP_IMPACT) City(level, look, v, rich, calm) else null
 
     // ---- geometry, px ----
     var w = 1f; private set
@@ -381,7 +378,6 @@ class Board(
         signal.low = bands.low(now + 20f) * k
         signal.mid = bands.mid(now + 20f) * k
         signal.high = bands.high(now + 20f) * k
-        city?.step(dt, now, signal.low, signal.mid, signal.high)
         val bi = beatIndexAt(now)
         val since = if (bi >= 0) now - beats[bi] else now - (firstBeat + floor((now - firstBeat) / beat) * beat)
         val idx = if (bi >= 0) bi else floor((now - firstBeat) / beat).toInt()
@@ -485,24 +481,14 @@ class Board(
         drawTwinkles(this)
         drawCentrepiece(this, -ox * 0.006f * w)
         drawBeams(this)
-        val cty = city
-        if (a != null && cty != null) {
-            // A world built in 3D: the streets far below, the skyline far off,
-            // then the towers round the path.
-            cty.camera(vx, hy, planeY, unit, camD, camX, lift, density, w, h)
-            val nc = drawContext.canvas.nativeCanvas
-            cty.drawGround(nc, now, signal.reveal, signal.beat)
-            layer(a.far, WorldArt.FAR_TOP, -ox * 0.008f * w, 0f)
-            drawHorizonFlare(this)
-            cty.draw(nc, now, signal.reveal, signal.beat, signal.bar)
-        } else if (a != null) {
+        if (a != null) {
             layer(a.far, WorldArt.FAR_TOP, -ox * 0.008f * w, 0f)
             drawHorizonFlare(this)
             layer(a.clouds, WorldArt.CLOUDS_TOP, -ox * 0.011f * w, sin(t * 0.35f) * dp(2f))
             layer(a.sides, WorldArt.SIDES_TOP, -ox * 0.013f * w, -pump * dp(7f) * (if (calm) 0.3f else 1f) + sin(t * 0.6f) * dp(3f))
         }
         drawMotes(this)
-        if (cty == null) drawMusicNotes(this)
+        drawMusicNotes(this)
     }
 
     private fun DrawScope.layer(img: ImageBitmap, refTop: Float, dx: Float, dy: Float) {
@@ -865,8 +851,6 @@ class Board(
     private fun drawMotes(ds: DrawScope): Unit = with(ds) {
         for (i in 0 until moteN) {
             val z = mZ[i]
-            // Among the city's blocks, none right by the camera: they would be blots.
-            if (city != null && z < 1.2f) continue
             proj(mX[i], z, mY[i])
             if (py < -10f || py > h + 10f) continue
             val a = smoothstepF(zFar, zFar - 4f, z) * smoothstepF(-1.4f, -0.6f, z) * 0.75f
