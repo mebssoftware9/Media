@@ -2,141 +2,96 @@
 """
 Hopsody's worlds, painted: the layers behind the hop.
 
-    python3 tools/make_worlds.py [world ...]      (numpy, pillow)
+    pip install numpy pillow
+    python3 tools/make_worlds.py [world ...]
 
-Each world is four layers, painted at a phone's full width (1080) for a
-1080 x 2400 screen whose horizon is at y = 780, and written as WebP to
+Each world is four layers on a reference screen of 1080 x 2400 whose
+horizon is at y = 780, painted at 4/3 of that (1440 wide, for QHD phones;
+the game scales them to the screen) and written as WebP to
 app/src/main/assets/worlds/<id>/:
 
-  sky.webp      opaque, y 0..1300: the night's colours, a nebula, stars, a moon,
-                the horizon's glow
-  far.webp      y 380..940: the world on the horizon (a neon skyline, crystal
-                spires, mountains...), hazed into the glow
-  sides.webp    y 180..1780: floating islands either side, lit from the
-                horizon, glowing trees on top
-  clouds.webp   y 860..2400: the sea of clouds the path crosses, lit from above
+  sky.webp      opaque, ref y 0..1300: the night's colours, a nebula drawn
+                through itself, stars of every size and colour, the moon,
+                wisps of cloud lit by the horizon
+  far.webp      ref y 380..940: the world on the horizon (a city of towers
+                with lit floors and rooftop beacons, crystal spires,
+                mountains...), hazed into the glow
+  sides.webp    ref y 180..1780: floating islands either side - faceted rock
+                lit from the horizon, a lip of moss, hanging roots, crystals,
+                trees with full crowns - every one its own shape
+  clouds.webp   ref y 860..2400: the sea of clouds the path crosses, a real
+                cumulus deck seen through the game's own perspective
+                (tools/worldkit.py's CloudSea): lobes on lobes, backlit by
+                the horizon, a silver lining on every edge, haze far off,
+                a broad hollow under the path
 
-The game draws them with a little parallax and puts everything that moves on
-top: the centrepiece (a turning record, a portal...), beams, notes, the path.
-Seeded: the same numbers give the same picture. Previews of each world go to
-art/worlds/<id>.png.
+Painted in linear light and brought to the screen with a soft shoulder and
+a touch of grain, so nothing clips and no gradient bands. Seeded: the same
+numbers give the same picture. Previews go to art/worlds/<id>.png.
 """
 import os
 import sys
+from multiprocessing import Pool
 
 import numpy as np
 from PIL import Image
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import worldkit as wk  # noqa: E402
+import worldkit_islands as wi  # noqa: E402
+
 OUT = "app/src/main/assets/worlds"
 PREVIEW = "art/worlds"
-W = 1080
-HORIZON = 780
-LAYERS = {"sky": (0, 1300), "far": (380, 940), "sides": (180, 1780), "clouds": (860, 2400)}
+S = 4 / 3                          # paint scale over the reference screen
+W = int(1080 * S)
+HORIZON = 780 * S
+REF_LAYERS = {"sky": (0, 1300), "far": (380, 940), "sides": (180, 1780), "clouds": (860, 2400)}
+LAYERS = {k: (int(round(a * S)), int(round(b * S))) for k, (a, b) in REF_LAYERS.items()}
 
 
-# ------------------------------------------------------------------ helpers
-def hexc(h):
-    h = h.lstrip("#")
-    return np.array([int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)], dtype=np.float32)
+def lin(h):
+    return wk.lin(h)
 
 
-def smoothstep(e0, e1, x):
-    t = np.clip((x - e0) / (e1 - e0), 0.0, 1.0)
-    return t * t * (3 - 2 * t)
+def grid(h, w):
+    return np.mgrid[0:h, 0:w].astype(np.float32)
 
 
-def box1(a, r, axis):
-    if r < 1:
-        return a
-    n = a.shape[axis]
-    c = np.cumsum(a, axis=axis, dtype=np.float64)
-    pad = [(0, 0)] * a.ndim
-    pad[axis] = (1, 0)
-    c = np.pad(c, pad)
-    idx_hi = np.clip(np.arange(n) + r + 1, 0, n)
-    idx_lo = np.clip(np.arange(n) - r, 0, n)
-    hi = np.take(c, idx_hi, axis=axis)
-    lo = np.take(c, idx_lo, axis=axis)
-    cnt = (idx_hi - idx_lo).astype(np.float64)
-    shape = [1] * a.ndim
-    shape[axis] = n
-    return ((hi - lo) / cnt.reshape(shape)).astype(np.float32)
+def over(dst, da, src, sa):
+    sa3 = sa[..., None]
+    oa = sa + da * (1 - sa)
+    num = src * sa3 + dst * da[..., None] * (1 - sa3)
+    out = np.where(oa[..., None] > 1e-5, num / np.maximum(oa[..., None], 1e-5), 0)
+    return out.astype(np.float32), oa.astype(np.float32)
 
 
-def blur(a, r):
-    """About a Gaussian of radius r: three box blurs each way."""
-    r = int(max(0, round(r / 1.7)))
-    for _ in range(3):
-        a = box1(a, r, 0)
-        a = box1(a, r, 1)
-    return a
+def glow_into(rgb, a, emit, color, radii, strength):
+    """Light spilling from [emit]: added colour, and alpha where there was none."""
+    g = np.zeros_like(a)
+    for r, k in radii:
+        g += wk.blur(emit, r * S) * k
+    g *= strength
+    num = rgb * a[..., None] + color[None, None, :] * g[..., None]
+    a2 = np.clip(a + g * 0.8, 0, 1)
+    out = np.where(a2[..., None] > 1e-5, num / np.maximum(a2[..., None], 1e-5), 0)
+    return out.astype(np.float32), a2.astype(np.float32)
 
 
-def value_noise(h, w, cell, rng):
-    gh, gw = h // cell + 3, w // cell + 3
-    g = rng.random((gh, gw)).astype(np.float32)
-    y = np.arange(h, dtype=np.float32) / cell
-    x = np.arange(w, dtype=np.float32) / cell
-    y0 = y.astype(int); x0 = x.astype(int)
-    fy = y - y0; fx = x - x0
-    fy = fy * fy * (3 - 2 * fy); fx = fx * fx * (3 - 2 * fx)
-    a = g[y0][:, x0]; b = g[y0][:, x0 + 1]; c = g[y0 + 1][:, x0]; d = g[y0 + 1][:, x0 + 1]
-    top = a + (b - a) * fx[None, :]
-    bot = c + (d - c) * fx[None, :]
-    return top + (bot - top) * fy[:, None]
+def finish(rgb_lin, a, rng, exposure=1.0):
+    """Linear light to the screen: soft shoulder, grain, and alpha as given."""
+    out = wk.grain(wk.tone(rgb_lin, exposure, 1.5), rng)
+    return np.clip(out, 0, 1).astype(np.float32), (None if a is None else np.clip(a, 0, 1).astype(np.float32))
 
 
-def fbm(h, w, cell, octaves, rng, gain=0.5):
-    out = np.zeros((h, w), np.float32)
-    amp, tot = 1.0, 0.0
-    for _ in range(octaves):
-        out += value_noise(h, w, max(2, int(cell)), rng) * amp
-        tot += amp
-        amp *= gain
-        cell /= 2
-    return out / tot
-
-
-def ramp(t, stops):
-    """Colours along t (0..1): stops = [(pos, '#hex'), ...]."""
-    pos = np.array([p for p, _ in stops], np.float32)
-    cols = np.stack([hexc(c) for _, c in stops])
-    t = np.clip(t, 0, 1)
-    return np.stack([np.interp(t, pos, cols[:, k]) for k in range(3)], axis=-1).astype(np.float32)
-
-
-def over(dst_rgb, dst_a, src_rgb, src_a):
-    """Source over destination, premultiplied by hand."""
-    sa = src_a[..., None]
-    out_a = src_a + dst_a * (1 - src_a)
-    num = src_rgb * sa + dst_rgb * dst_a[..., None] * (1 - sa)
-    rgb = np.where(out_a[..., None] > 1e-5, num / np.maximum(out_a[..., None], 1e-5), 0)
-    return rgb.astype(np.float32), out_a.astype(np.float32)
-
-
-def add_glow(rgb, a, mask, color, radius, strength):
-    """Light spilling from [mask]: added colour, and alpha where there was none."""
-    g = blur(mask, radius) * strength
-    rgb = rgb * a[..., None] + color[None, None, :] * g[..., None]
-    a2 = np.clip(a + g * 0.85, 0, 1)
-    rgb = np.where(a2[..., None] > 1e-5, rgb / np.maximum(a2[..., None], 1e-5), 0)
-    return np.clip(rgb, 0, 1).astype(np.float32), a2.astype(np.float32)
-
-
-def save(rgb, a, path, quality=86):
+def save(rgb, a, path, quality=88):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     img = np.clip(rgb * 255 + 0.5, 0, 255).astype(np.uint8)
     if a is None:
         Image.fromarray(img, "RGB").save(path, "WEBP", quality=quality, method=6)
     else:
         al = np.clip(a * 255 + 0.5, 0, 255).astype(np.uint8)
-        Image.fromarray(np.dstack([img, al]), "RGBA").save(path, "WEBP", quality=quality, method=6)
+        Image.fromarray(np.dstack([img, al]), "RGBA").save(path, "WEBP", quality=quality, method=6, exact=True)
     print(f"  {path}  {os.path.getsize(path) // 1024} KB")
-
-
-def grid(h, w):
-    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
-    return y, x
 
 
 # ---------------------------------------------------------------------- sky
@@ -146,351 +101,289 @@ def paint_sky(p, rng):
     y, x = grid(h, W)
     hz = HORIZON - y0
     t = y / hz
-    rgb = ramp(t, [(0.0, p["sky"][0]), (0.42, p["sky"][1]), (0.8, p["sky"][2]), (1.0, p["sky"][3])])
+    rgb = wk.ramp(t, [(0.0, p["sky"][0]), (0.42, p["sky"][1]), (0.8, p["sky"][2]), (1.0, p["sky"][3])])
     below = np.clip((y - hz) / (h - hz), 0, 1)
-    rgb = np.where((y > hz)[..., None], ramp(below, [(0, p["sky"][3]), (0.35, p["sky"][2]), (1, p["sky"][1])]), rgb)
-    # The horizon's glow: a broad band and a bright core.
-    d = (y - hz) / 70
-    band = np.exp(-d * d) * 0.85 + np.exp(-((y - hz) / 260) ** 2) * 0.35
-    rgb = rgb + hexc(p["glow"])[None, None, :] * band[..., None] * (0.55 + 0.45 * np.exp(-((x - W / 2) / 520) ** 2))[..., None]
-    # A nebula: two colours of drifting cloud in the upper sky.
-    n1 = fbm(h, W, 260, 6, rng)
-    n2 = fbm(h, W, 180, 6, rng)
-    upper = smoothstep(hz * 1.05, hz * 0.15, y)
-    neb = smoothstep(0.48, 0.78, n1) * upper
-    rgb = rgb + hexc(p["nebula"][0])[None, None, :] * (neb * 0.42)[..., None]
-    neb2 = smoothstep(0.55, 0.8, n2) * upper * smoothstep(0.35, 0.6, n1)
-    rgb = rgb + hexc(p["nebula"][1])[None, None, :] * (neb2 * 0.35)[..., None]
-    # Stars: many small, a few bright with a cross of light.
-    star = np.zeros((h, W), np.float32)
-    count = 900
-    sx = rng.integers(0, W, count); sy = (rng.random(count) ** 1.6 * hz * 1.02).astype(int)
-    sb = rng.random(count) ** 3
+    rgb = np.where((y > hz)[..., None], wk.ramp(below, [(0, p["sky"][3]), (0.35, p["sky"][2]), (1, p["sky"][1])]), rgb)
+    glow = lin(p["glow"])
+    centre = 0.5 + 0.5 * np.exp(-((x - W / 2) / (560 * S)) ** 2)
+    d = (y - hz) / (70 * S)
+    band = np.exp(-d * d) * 0.9 + np.exp(-((y - hz) / (300 * S)) ** 2) * 0.35
+    rgb = rgb + glow * (band * centre)[..., None]
+    # A nebula, drawn through itself: wisps, knots and dark lanes of dust.
+    upper = wk.smoothstep(hz * 1.02, hz * 0.12, y)
+    n1 = wk.grid_fbm(h, W, 420 * S, 6, int(rng.integers(1 << 20)), warp=1.6)
+    n2 = wk.grid_fbm(h, W, 260 * S, 6, int(rng.integers(1 << 20)), warp=1.2)
+    dust = wk.grid_fbm(h, W, 140 * S, 5, int(rng.integers(1 << 20)), warp=0.8)
+    neb = wk.smoothstep(0.50, 0.80, n1) * upper
+    neb2 = wk.smoothstep(0.55, 0.82, n2) * upper * wk.smoothstep(0.38, 0.62, n1)
+    lanes = 1 - 0.65 * wk.smoothstep(0.55, 0.75, dust) * upper
+    rgb = rgb + lin(p["nebula"][0]) * (neb * 0.40 * lanes)[..., None] + lin(p["nebula"][1]) * (neb2 * 0.36 * lanes)[..., None]
+    rgb = rgb * (0.82 + 0.18 * lanes)[..., None]
+    # Stars: thousands, most faint, a few bright with a cross of light; white, blue and gold.
+    star = np.zeros((h, W, 3), np.float32)
+    count = 1500
+    sx = rng.integers(0, W, count)
+    sy = (rng.random(count) ** 1.5 * hz * 1.02).astype(int)
+    sb = rng.random(count) ** 4
+    tints = [lin("#FFFFFF"), lin("#BFD4FF"), lin("#FFE6C4"), lin(p["glow"])]
+    tk = rng.integers(0, 4, count)
     for i in range(count):
         if 0 <= sy[i] < h:
-            star[sy[i], sx[i]] = max(star[sy[i], sx[i]], 0.35 + 0.65 * sb[i])
-    stars = np.clip(star + blur(star, 2) * 2.2, 0, 1.4)
-    for i in np.argsort(-sb)[:14]:
-        cx, cy, s = sx[i], sy[i], 6 + 14 * sb[i]
-        yy, xx = np.ogrid[max(0, cy - 40):min(h, cy + 41), max(0, cx - 40):min(W, cx + 41)]
-        flare = np.exp(-np.abs(xx - cx) / s * 2.5) * np.exp(-((yy - cy) / 1.4) ** 2) + np.exp(-np.abs(yy - cy) / s * 2.5) * np.exp(-((xx - cx) / 1.4) ** 2)
-        stars[max(0, cy - 40):min(h, cy + 41), max(0, cx - 40):min(W, cx + 41)] += flare * 0.8
-    rgb = rgb + (hexc("#FFFFFF") * 0.7 + hexc(p["glow"]) * 0.3)[None, None, :] * (stars * smoothstep(hz * 1.02, hz * 0.6, y))[..., None]
-    # The moon.
+            star[sy[i], sx[i]] += tints[tk[i]] * (0.15 + 1.4 * sb[i])
+    star = star * 0.8 + wk.blur(star, 1.4 * S) * 1.8 + wk.blur(star, 5 * S) * 0.8
+    for i in np.argsort(-sb)[:12]:
+        cx, cy, sz = sx[i], sy[i], (6 + 16 * sb[i]) * S
+        r = int(48 * S)
+        ys0, ys1, xs0, xs1 = max(0, cy - r), min(h, cy + r + 1), max(0, cx - r), min(W, cx + r + 1)
+        yy, xx = np.ogrid[ys0:ys1, xs0:xs1]
+        fl = (np.exp(-np.abs(xx - cx) / sz * 2.5) * np.exp(-((yy - cy) / (1.2 * S)) ** 2)
+              + np.exp(-np.abs(yy - cy) / sz * 2.5) * np.exp(-((xx - cx) / (1.2 * S)) ** 2))
+        star[ys0:ys1, xs0:xs1] += tints[tk[i]] * fl[..., None] * 0.9
+    rgb = rgb + star * wk.smoothstep(hz * 1.02, hz * 0.55, y)[..., None]
+    # The moon: maria and craters, darker at the limb, a halo round it.
     if p.get("moon"):
-        mx, my, mr = p["moon"]
+        mx, my, mr = (v * S for v in p["moon"])
         r = np.sqrt((x - mx) ** 2 + (y - my) ** 2)
-        disc = smoothstep(mr + 1.2, mr - 1.2, r)
-        crater = fbm(h, W, 26, 4, rng)
-        shade = 0.78 + 0.22 * smoothstep(0.35, 0.7, crater) - 0.18 * np.clip(((x - mx) + (y - my)) / mr, -1, 1) * 0.5
-        moon = ramp(shade, [(0, "#9C93C9"), (0.7, "#E9E4FF"), (1, "#FFFFFF")])
-        glow = np.exp(-np.clip(r - mr, 0, None) / (mr * 0.9)) * (r > mr) * 0.6 + np.exp(-np.clip(r - mr, 0, None) / (mr * 3)) * 0.25
-        rgb = rgb * (1 - disc[..., None]) + moon * disc[..., None] + hexc(p["moonglow"])[None, None, :] * glow[..., None]
-    return np.clip(rgb, 0, 1)
+        disc = wk.smoothstep(mr + 1.2, mr - 1.2, r)
+        mare = wk.grid_fbm(h, W, 60 * S, 5, int(rng.integers(1 << 20)))
+        crat = wk.grid_fbm(h, W, 12 * S, 3, int(rng.integers(1 << 20)))
+        limb = np.sqrt(np.clip(1 - (r / mr) ** 2, 0, 1))
+        lit = np.clip(0.55 + 0.45 * limb - 0.28 * wk.smoothstep(0.45, 0.7, mare) + 0.12 * (crat - 0.5), 0, 1)
+        moon = wk.ramp(lit, [(0, "#8A82C0"), (0.6, "#E6E1FF"), (1, "#FFFFFF")]) * 1.25
+        halo = (np.exp(-np.clip(r - mr, 0, None) / (mr * 0.7)) * 0.7 + np.exp(-np.clip(r - mr, 0, None) / (mr * 3.2)) * 0.3) * (r > mr)
+        rgb = rgb * (1 - disc[..., None]) + moon * disc[..., None] + lin(p["moonglow"]) * halo[..., None]
+    # Wisps of high cloud above the horizon, their undersides lit by it.
+    wisp = wk.grid_fbm(h, int(W / 4), 90 * S, 5, int(rng.integers(1 << 20)), warp=0.6)
+    wisp = np.asarray(Image.fromarray(wisp).resize((W, h), Image.BICUBIC))
+    zone = wk.smoothstep(hz * 0.45, hz * 0.8, y) * wk.smoothstep(hz * 1.01, hz * 0.9, y)
+    wm = wk.smoothstep(0.55, 0.75, wisp) * zone
+    rgb = rgb * (1 - 0.35 * wm[..., None]) + (lin(p["sky"][1]) * 0.5 + glow * 0.7 * centre[..., None]) * (wm * 0.6)[..., None]
+    rgb = wk.bloom(rgb, S, 0.35, 0.8)
+    return finish(rgb, None, rng)[0]
 
 
-# ----------------------------------------------------------------- clouds
-def cloud_mass(h, w, puffs, rng, base_y=None, detail=0.22):
-    """A field of soft puffs (cx, cy, r), with a solid base below base_y(x)."""
-    f = np.zeros((h, w), np.float32)
-    for cx, cy, r in puffs:
-        x0, x1 = int(max(0, cx - 2.2 * r)), int(min(w, cx + 2.2 * r))
-        y0, y1 = int(max(0, cy - 2.2 * r)), int(min(h, cy + 2.2 * r))
-        if x1 <= x0 or y1 <= y0:
-            continue
-        yy, xx = np.ogrid[y0:y1, x0:x1]
-        d2 = ((xx - cx) ** 2 + (yy - cy) ** 2) / (r * r)
-        f[y0:y1, x0:x1] = np.maximum(f[y0:y1, x0:x1], np.exp(-d2 * 1.6))
-    if base_y is not None:
-        yy = np.arange(h, dtype=np.float32)[:, None]
-        f = np.maximum(f, smoothstep(base_y[None, :] - 30, base_y[None, :] + 50, yy))
-    f = f + (fbm(h, w, 90, 5, rng) - 0.5) * detail
-    return f
-
-
-def shade_clouds(f, p, light_y=-1.0, rim=1.0):
-    """Lit from above and from the horizon's glow behind: shadowed below, bright rims."""
-    mask = smoothstep(0.42, 0.58, f)
-    hgt = blur(f, 14)
-    gy = np.gradient(hgt, axis=0) * 40
-    gx = np.gradient(hgt, axis=1) * 40
-    lit = np.clip(0.55 - gy * light_y * 1.3 - gx * 0.25, 0, 1)
-    depth = blur(mask, 40)                       # inside a mass: a little darker
-    lit = np.clip(lit * (0.75 + 0.25 * (1 - depth)) + 0.12, 0, 1)
-    rgb = ramp(lit, [(0, p["cloud"][0]), (0.45, p["cloud"][1]), (0.78, p["cloud"][2]), (1, p["cloud"][3])])
-    edge = np.clip(mask * (1 - smoothstep(0.55, 0.9, blur(f, 3))) * 2.2, 0, 1) * smoothstep(0.4, 0.8, lit)
-    rgb = rgb + hexc(p["glow"])[None, None, :] * (edge * 0.55 * rim)[..., None]
-    return np.clip(rgb, 0, 1), mask
-
-
-def puffs_layer(h, w, puffs, cols, glow, rng, tex=None, rim=0.5, haze=None):
-    """Lobes painted back to front, each lit from above on its own: a cloud's
-    or a crown's defined, overlapping puffs. puffs: (cx, cy, r) sorted far to near."""
-    rgb = np.zeros((h, w, 3), np.float32)
-    a = np.zeros((h, w), np.float32)
-    if tex is None:
-        tex = fbm(h, w, 60, 4, rng)
-    for cx, cy, r in puffs:
-        x0, x1 = int(max(0, cx - r - 3)), int(min(w, cx + r + 3))
-        y0, y1 = int(max(0, cy - r - 3)), int(min(h, cy + r * 1.6 + 3))
-        if x1 <= x0 or y1 <= y0:
-            continue
-        yy, xx = np.ogrid[y0:y1, x0:x1]
-        dx = (xx - cx) / r
-        dy = (yy - cy) / r
-        # Round on top, flattened and fuller below: a lobe, not a ball.
-        dd = np.sqrt(dx * dx + np.where(dy > 0, dy * 0.62, dy) ** 2)
-        t = tex[y0:y1, x0:x1]
-        edge = 1 + (t - 0.5) * 0.18
-        m = smoothstep(edge, edge - 0.06, dd)
-        lit = np.clip(0.78 - dy * 0.55 - dx * 0.12 - dd * 0.18 + (t - 0.5) * 0.25, 0, 1)
-        c = ramp(lit, [(0, cols[0]), (0.42, cols[1]), (0.75, cols[2]), (1, cols[3])])
-        top_rim = smoothstep(0.80, 0.97, dd) * (dy < 0.15) * m
-        c = c + hexc(glow)[None, None, :] * (top_rim * rim)[..., None]
-        if haze is not None:
-            c = c * (1 - haze[1]) + hexc(haze[0])[None, None, :] * haze[1]
-        rgb[y0:y1, x0:x1], a[y0:y1, x0:x1] = over(rgb[y0:y1, x0:x1], a[y0:y1, x0:x1], np.clip(c, 0, 1), m)
-    return rgb, a
-
-
-def cloud_row(h, w, by, rmin, rmax, p, rng, haze, valley=0.7):
-    """One bank of the cloud sea, painted in its own band of rows [top, bottom):
-    a cumulus skyline of merged lobes, filled below, lit from the top edge
-    down, the lobes' upper arcs catching light inside it (the cauliflower),
-    and a rim of the horizon's glow. Returns (top, colour, alpha)."""
-    top = int(max(0, by - rmax * 2.6))
-    bot = int(min(h, by + rmax * 4.5))
-    bh = bot - top
-    yy = np.arange(top, bot, dtype=np.float32)[:, None]
-    xx = np.arange(w, dtype=np.float32)[None, :]
-    d = np.broadcast_to((by + rmax * 0.5) - yy, (bh, w)).copy()
-    scallop = np.zeros((bh, w), np.float32)
-    tex = fbm(bh, w, max(6, int(rmax * 0.45)), 4, rng)
-    x = -rmax * rng.random()
-    lobes = []
-    while x < w + rmax:
-        r = rmin + (rmax - rmin) * rng.random() ** 1.3
-        mid = np.exp(-((x - w / 2) / 250) ** 2)
-        cy = by + rng.normal(0, r * 0.25) + mid * rmax * valley
-        lobes.append((x, cy, r))
-        if rng.random() < 0.4:   # a tower on top
-            lobes.append((x + rng.normal(0, r * 0.3), cy - r * (0.55 + 0.35 * rng.random()), r * (0.5 + 0.25 * rng.random())))
-        x += r * (0.7 + 0.5 * rng.random())
-    for cx, cy, r in lobes:
-        x0, x1 = int(max(0, cx - r - 2)), int(min(w, cx + r + 2))
-        y0, y1 = int(max(top, cy - r - 2)), int(min(bot, cy + r + 2))
-        if x1 <= x0 or y1 <= y0:
-            continue
-        sl = (slice(y0 - top, y1 - top), slice(x0, x1))
-        q = np.sqrt((xx[:, x0:x1] - cx) ** 2 + (yy[y0 - top:y1 - top] - cy) ** 2)
-        d[sl] = np.minimum(d[sl], q - r)
-        qq = q / r + (tex[sl] - 0.5) * 0.25
-        upper = smoothstep(0.15, -0.6, (yy[y0 - top:y1 - top] - cy) / r)
-        sc = smoothstep(0.5, 0.97, qq) * smoothstep(1.02, 0.95, qq) * upper
-        scallop[sl] = np.maximum(scallop[sl], sc)
-    d = d + (tex - 0.5) * rmax * 0.16
-    soft = 1.0 + 4 * haze
-    a = smoothstep(soft, -soft, d)
-    e = np.maximum(0, -d)
-    lit = np.exp(-e / (rmax * 0.6))
-    big = fbm(bh, w, max(12, int(rmax * 0.9)), 3, rng)
-    shade = np.clip(0.10 + 0.6 * lit + 0.25 * scallop * (1 - 0.4 * lit) + 0.3 * (big - 0.5), 0, 1)
-    cols = p["cloud"]
-    c = ramp(shade, [(0, cols[0]), (0.36, cols[1]), (0.72, cols[2]), (1, cols[3])])
-    # The glow from the horizon behind, on the tops; more on far banks.
-    gy = np.gradient(d, axis=0)
-    up = np.clip(-gy * 1.5, 0, 1)
-    rim = smoothstep(-0.16 * rmax, -0.5, d) * up * a
-    c = c + hexc(p["glow"])[None, None, :] * (rim * (0.5 + 0.4 * haze))[..., None]
-    c = c * (1 - haze) + (hexc(p["sky"][3]) * 0.75 + hexc(p["glow"]) * 0.25)[None, None, :] * haze
-    return top, np.clip(c, 0, 1), a
-
-
-def paint_clouds(p, rng):
-    y0, y1 = LAYERS["clouds"]
+# ----------------------------------------------------------------- horizon
+def paint_skyline(p, rng):
+    """A city on the horizon: three rows of towers, the far ones in the haze;
+    setbacks and spires, floors lit at random, beacons on the roofs, a neon
+    edge here and there. The middle is kept low for the centrepiece."""
+    y0, y1 = LAYERS["far"]
     h = y1 - y0
-    # Banks from the horizon down, each a little bigger and lower than the
-    # last as perspective has it: far ones low and hazed into the glow.
-    rows = []
-    by = 18.0
-    while by < h + 40:
-        rmax = 0.15 * (by + 90)
-        rows.append((by, rmax * 0.45, rmax))
-        by += rmax * (0.95 + 0.25 * rng.random())
+    base = HORIZON - y0 + 40 * S
     rgb = np.zeros((h, W, 3), np.float32)
     a = np.zeros((h, W), np.float32)
-    for i, (by, rmin, rmax) in enumerate(rows):
-        haze = 0.65 * max(0.0, 1 - by / 900) ** 1.5
-        top, c, m = cloud_row(h, W, by, rmin, rmax, p, rng, haze)
-        bot = top + m.shape[0]
-        rgb[top:bot], a[top:bot] = over(rgb[top:bot], a[top:bot], c, m)
-        if bot < h:
-            # Below its band, the bank's body goes on: its deepest shade, until a nearer bank covers it.
-            rgb[bot:], a[bot:] = over(rgb[bot:], a[bot:], np.broadcast_to(c[-1:], (h - bot, W, 3)), np.ones((h - bot, W), np.float32))
+    emit = np.zeros((h, W), np.float32)
+    beacon = np.zeros((h, W), np.float32)
+    glow = lin(p["glow"])
+    haze_col = lin(p["sky"][3]) * 0.6 + glow * 0.4
+    for row, (hmin, hmax, haze, scale) in enumerate([(50, 170, 0.62, 0.7), (70, 260, 0.38, 0.85), (90, 340, 0.12, 1.0)]):
+        x = -20.0 * S
+        while x < W + 20 * S:
+            bw = int((26 + 56 * rng.random()) * S * scale)
+            centre = np.exp(-((x - W / 2) / (300 * S)) ** 2)
+            tall = (hmin + (hmax - hmin) * rng.random() ** 1.3) * S * (1 - 0.72 * centre)
+            top = base - tall
+            x0, x1 = int(max(0, x)), int(min(W, x + bw))
+            if x1 > x0:
+                ys = int(max(0, top - 80 * S))
+                yy, xx = np.mgrid[ys:h, x0:x1].astype(np.float32)
+                m = (yy >= top).astype(np.float32)
+                # A setback: the top floors step in.
+                if rng.random() < 0.45:
+                    inset = bw * (0.15 + 0.15 * rng.random())
+                    st = top + tall * (0.12 + 0.2 * rng.random())
+                    m = np.where((yy < st) & ((xx < x + inset) | (xx > x + bw - inset)), 0.0, m)
+                # A spire or a mast.
+                sx = x + bw * (0.3 + 0.4 * rng.random())
+                if rng.random() < 0.4:
+                    st = top - (25 + 55 * rng.random()) * S
+                    m = np.maximum(m, ((np.abs(xx - sx) < 1.3 * S) & (yy >= st) & (yy < top)).astype(np.float32))
+                    by, bx = int(st - ys), int(sx - x0)
+                    if 0 <= by < m.shape[0] and 0 <= bx < m.shape[1]:
+                        beacon[ys + by, x0 + bx] = 1.0
+                # The facade: darker up high, its edge towards the middle catching the glow.
+                v = np.clip((base - yy) / (340 * S), 0, 1)
+                col = wk.ramp(v, [(0, p["city"][1]), (1, p["city"][0])])
+                side = (xx - x) / max(1, bw)
+                lit_edge = np.where(x + bw / 2 < W / 2, side, 1 - side)
+                col = col + glow * (wk.smoothstep(0.82, 1.0, lit_edge) * 0.25 * (1 - v))[..., None]
+                # Windows: floors of them, each floor lit or not, some all night.
+                fh, fw = 7 * S * scale, 5 * S * scale
+                fl = np.floor((yy - top) / fh)
+                cl = np.floor((xx - x) / fw)
+                inwin = (((yy - top) % fh) < fh * 0.5) & (((xx - x) % fw) < fw * 0.55) & (yy > top + 4 * S) & (xx > x + 2 * S) & (xx < x + bw - 2 * S)
+                floor_on = (np.sin(fl * 12.9898 + x * 0.0781 + row * 3.1) * 43758.5453) % 1.0
+                cell_on = (np.sin(fl * 78.233 + cl * 37.719 + x * 0.013) * 24634.6345) % 1.0
+                on = inwin & ((floor_on < 0.18) | (cell_on < 0.16 + 0.1 * floor_on))
+                warm = ((np.sin(cl * 3.7 + fl * 1.3 + x) * 9871.3) % 1.0) < 0.55
+                wc = np.where(warm[..., None], lin(p["windows"][0]), lin(p["windows"][1]))
+                col = np.where(on[..., None], wc * 1.2, col)
+                fog = wk.smoothstep(base - 200 * S, base + 10 * S, yy) * 0.6 + haze
+                col = col * (1 - fog[..., None]) + haze_col * fog[..., None]
+                sub = (slice(ys, h), slice(x0, x1))
+                rgb[sub], a[sub] = over(rgb[sub], a[sub], col.astype(np.float32), m)
+                emit[sub] = np.maximum(emit[sub] * (1 - m), on * m * (1 - haze))
+                # A neon edge down one side.
+                if rng.random() < 0.22 and row > 0:
+                    ex = int(x + (2 * S if rng.random() < 0.5 else bw - 3 * S))
+                    if 0 <= ex < W:
+                        ny0 = int(max(0, top + 4 * S))
+                        nm = np.zeros((h, W), np.float32)
+                        nm[ny0:int(base), max(0, ex - 1):ex + 1] = 1.0
+                        rgb, a = over(rgb, a, np.broadcast_to(lin(p["neon"]) * 1.3, rgb.shape).copy(), nm)
+                        emit = np.maximum(emit, nm * 1.5)
+            x += bw + int(rng.integers(0, int(8 * S)))
+    rgb, a = glow_into(rgb, a, emit, lin(p["windows"][0]) * 0.6 + lin(p["neon"]) * 0.4, [(3, 0.6), (12, 0.35)], 0.9)
+    rgb, a = glow_into(rgb, a, beacon, lin("#FF4D6D"), [(2, 3.0), (7, 2.0)], 6.0)
     yy = np.arange(h, dtype=np.float32)[:, None]
-    a = a * smoothstep(0, 50, yy)
-    return rgb, a
+    a = a * wk.smoothstep(base + 40 * S, base - 10 * S, yy)
+    return finish(rgb, a, rng)
+
+
+def paint_spires(p, rng, kind="crystal"):
+    """Crystal spires, mountains, ruins or dunes on the horizon: faceted, lit
+    from the glow behind on their edges, hazed into it."""
+    y0, y1 = LAYERS["far"]
+    h = y1 - y0
+    base = HORIZON - y0 + 30 * S
+    yy, xx = grid(h, W)
+    rgb = np.zeros((h, W, 3), np.float32)
+    a = np.zeros((h, W), np.float32)
+    glow = lin(p["glow"])
+    haze_col = lin(p["sky"][3]) * 0.6 + glow * 0.4
+    rough = wk.grid_fbm(h, W, 30 * S, 4, int(rng.integers(1 << 20)))
+    for row, haze in enumerate([0.62, 0.34, 0.12]):
+        m = np.zeros((h, W), np.float32)
+        facet = np.zeros((h, W), np.float32)
+        x = -40.0 * S
+        while x < W + 40 * S:
+            centre = np.exp(-((x - W / 2) / (280 * S)) ** 2)
+            ht = (90 + 260 * rng.random() ** 1.2) * S * (1 - 0.7 * centre) * (0.55 + 0.22 * row)
+            wd = ((40 + 70 * rng.random()) if kind == "crystal" else (140 + 160 * rng.random())) * S
+            if kind == "dune":
+                ht *= 0.55
+                wd = (320 + 280 * rng.random()) * S
+            lean = rng.normal(0, 0.12) if kind == "crystal" else 0
+            u = (xx - x) / (wd / 2)
+            ridge = (rough - 0.5) * (0.0 if kind in ("crystal", "dune") else 0.35)
+            prof = base - ht * np.clip(1 - np.abs(u + lean * (base - yy) / max(1, ht)) + ridge, 0, 1) ** (1.0 if kind == "crystal" else 0.75)
+            if kind == "ruin":
+                prof = np.where(np.abs(u) < 0.7, base - ht * (0.6 + 0.4 * (np.floor((u + 1) * 3) % 2)), base)
+            if kind == "dune":
+                prof = base - ht * np.clip(1 - np.where(u < 0, u * 0.8, u * 1.25) ** 2, 0, 1) ** 1.6
+            piece = wk.smoothstep(prof - 0.8, prof + 0.8, yy) * (yy <= base + 20 * S) * (np.abs(u) < 1.2)
+            m = np.maximum(m, piece)
+            # Two faces, the one towards the glow lit, broken by strata.
+            face = np.where(u < 0, 1.0, 0.42) if kind != "dune" else np.clip(0.75 - u * 0.4, 0.2, 1)
+            facet = np.where(piece > 0.5, face, facet)
+            x += wd * (0.5 + 0.6 * rng.random())
+        v = np.clip((base - yy) / (360 * S), 0, 1)
+        strata = 0.9 + 0.1 * np.sin((yy + rough * 60 * S) / (6 * S))
+        col = wk.ramp(np.clip(v * 0.55 + facet * 0.45, 0, 1) * strata, [(0, p["city"][1]), (1, p["city"][0])])
+        if kind == "crystal":
+            col = col + lin(p["neon"]) * (facet * v * 0.6)[..., None]
+        col = col + glow * ((facet > 0.9) * v * 0.18)[..., None]
+        fog = wk.smoothstep(base - 200 * S, base + 10 * S, yy) * 0.7 + haze
+        col = col * (1 - fog[..., None]) + haze_col * fog[..., None]
+        rgb, a = over(rgb, a, col.astype(np.float32), m)
+    edge = np.clip(np.abs(np.gradient(wk.blur(a, 1), axis=1)) * 3, 0, 1)
+    rgb, a = glow_into(rgb, a, edge * a, lin(p["neon"]), [(2, 0.6), (8, 0.4)], 0.9)
+    a = a * wk.smoothstep(base + 40 * S, base - 10 * S, yy)
+    return finish(rgb, a, rng)
 
 
 # ---------------------------------------------------------------- islands
-def island(h, w, cx, top, width, depth, p, rng, facing):
-    """A floating island: grassy top, a jagged rock underside, rim-lit on its [facing] side, glowing trees."""
-    yy, xx = grid(h, w)
-    u = (xx - cx) / (width / 2)
-    inside = np.abs(u) < 1
-    n1 = value_noise(1, w, 18, rng)[0]
-    n2 = value_noise(1, w, 7, rng)[0]
-    topy = top - 10 * (1 - u ** 2) + (n1[None, :] - 0.5) * 8
-    prof = np.clip(1 - np.abs(u) ** 1.5, 0, 1) ** 0.85
-    boty = top + depth * prof * (0.7 + 0.3 * n1[None, :] + 0.25 * (n2[None, :] - 0.5))
-    mask = inside * smoothstep(topy - 1.5, topy + 1.5, yy) * smoothstep(boty + 1.5, boty - 1.5, yy)
-    # Rock: streaked, lighter near the top, dark at the tip, rim light on one side.
-    streak = fbm(h, w, 40, 4, rng)
-    streak = 0.65 * streak + 0.35 * value_noise(h, w, 9, rng)
-    v = np.clip((yy - top) / max(1, depth), 0, 1)
-    shade = 0.62 - 0.45 * v + (streak - 0.5) * 0.5
-    side = np.clip(facing * u, 0, 1)
-    shade = shade + 0.45 * side ** 2.5 * (1 - v * 0.5)
-    rgb = ramp(shade, [(0, p["rock"][0]), (0.5, p["rock"][1]), (1, p["rock"][2])])
-    rgb = rgb + hexc(p["glow"])[None, None, :] * (side ** 4 * 0.35)[..., None]
-    # The grass on top, catching the light.
-    grass = smoothstep(topy - 1, topy + 1, yy) * smoothstep(topy + 16, topy + 8, yy) * inside
-    rgb = rgb * (1 - grass[..., None]) + ramp(1 - (yy - topy) / 16, [(0, p["grass"][0]), (1, p["grass"][1])]) * grass[..., None]
-    a = mask
-    # Trees: a trunk, a big crown of glowing lobes.
-    ntrees = max(1, int(width / 120))
-    crowns = []
-    trunks = np.zeros((h, w), np.float32)
-    for k in range(ntrees):
-        tx = cx + (k - (ntrees - 1) / 2) * width / (ntrees + 0.4) + rng.normal(0, 10)
-        ux = (tx - cx) / (width / 2)
-        if abs(ux) > 0.92:
-            continue
-        base = top - 10 * (1 - ux ** 2)
-        th = (70 + 60 * rng.random()) * (width / 300) ** 0.6
-        trunks = np.maximum(trunks, ((np.abs(xx - tx - (base - yy) * 0.05) < 2.2 + (yy - base + th) / th * 2.5) & (yy < base + 4) & (yy > base - th * 0.8)).astype(np.float32))
-        cr = th * 0.5
-        for _ in range(11):
-            ang = rng.random() * np.pi
-            rr = cr * (0.35 + 0.35 * rng.random())
-            crowns.append((tx + np.cos(ang) * cr * 0.75 * rng.random() * 1.4, base - th - np.sin(ang) * cr * 0.5 + cr * 0.25, rr))
-    rgb, a = over(rgb, a, np.broadcast_to(hexc(p["rock"][0]), (h, w, 3)).copy(), trunks)
-    if crowns:
-        crowns.sort(key=lambda q: q[1])
-        c, m = puffs_layer(h, w, crowns, [p["leaf"][0], p["leaf"][1], p["leaf"][2], p["leaf"][2]], p["leaf"][2], rng, rim=0.6)
-        rgb, a = over(rgb, a, c, m)
-        rgb, a = add_glow(rgb, a, m, hexc(p["leaf"][1]), 30, 0.7)
-    return rgb, a
-
-
 def paint_sides(p, rng):
     y0, y1 = LAYERS["sides"]
     h = y1 - y0
     rgb = np.zeros((h, W, 3), np.float32)
     a = np.zeros((h, W), np.float32)
-    # Left and right: one big near island, smaller ones behind and below.
-    spots = [(150, 170, 170, 190, 1), (W - 150, 240, 180, 200, -1),
-             (-10, 520, 400, 460, 1), (W + 10, 600, 420, 480, -1),
-             (30, 1160, 260, 280, 1), (W - 20, 1260, 280, 300, -1)]
-    for cx, top, width, depth, facing in spots:
-        far = width < 200
-        r2, a2 = island(h, W, cx, top, width, depth, p, rng, facing)
-        if far:                                    # hazed into the sky
-            r2 = r2 * 0.7 + hexc(p["sky"][2])[None, None, :] * 0.3
-        rgb, a = over(rgb, a, r2, a2)
-    return rgb, a
+    emit = np.zeros((h, W), np.float32)
+    # Left and right: small ones far up, one big near island each side, two below.
+    spots = [(150, 170, 170, 190, 1, 0.3), (1080 - 150, 240, 180, 200, -1, 0.28),
+             (-10, 520, 400, 460, 1, 0.0), (1090, 600, 420, 480, -1, 0.0),
+             (30, 1160, 260, 280, 1, 0.12), (1060, 1260, 280, 300, -1, 0.12)]
+    haze_col = lin(p["sky"][1]) * 0.75 + lin(p["sky"][2]) * 0.25
+    for cx, top, width, depth, facing, haze in spots:
+        width *= S * (0.9 + 0.2 * rng.random())
+        depth *= S * (0.85 + 0.3 * rng.random())
+        r2, a2, e2, gy, icx = wi.island(p, rng, width, depth, facing, S)
+        if haze:
+            r2 = r2 * (1 - haze) + haze_col * haze
+            e2 = e2 * (1 - haze)
+        ox = int(cx * S - icx)
+        oy = int(top * S - gy)
+        ih, iw = a2.shape
+        sx0, sy0 = max(0, -ox), max(0, -oy)
+        dx0, dy0 = max(0, ox), max(0, oy)
+        dx1, dy1 = min(W, ox + iw), min(h, oy + ih)
+        if dx1 <= dx0 or dy1 <= dy0:
+            continue
+        src = (slice(sy0, sy0 + dy1 - dy0), slice(sx0, sx0 + dx1 - dx0))
+        dst = (slice(dy0, dy1), slice(dx0, dx1))
+        rgb[dst], a[dst] = over(rgb[dst], a[dst], r2[src], a2[src])
+        emit[dst] = np.maximum(emit[dst] * (1 - a2[src]), e2[src])
+    rgb, a = glow_into(rgb, a, emit, lin(p["leaf"][1]) * 0.7 + lin(p["glow"]) * 0.3, [(4, 0.5), (16, 0.35), (40, 0.2)], 0.9)
+    return finish(rgb, a, rng)
 
 
-# -------------------------------------------------------------- horizons
-def paint_skyline(p, rng):
-    y0, y1 = LAYERS["far"]
-    h = y1 - y0
-    base = HORIZON - y0 + 40
-    rgb = np.zeros((h, W, 3), np.float32)
-    a = np.zeros((h, W), np.float32)
-    yy, xx = grid(h, W)
-    for row, (hmin, hmax, haze, gap) in enumerate([(60, 220, 0.55, 6), (90, 330, 0.25, 10)]):
-        x = -20
-        layer = np.zeros((h, W), np.float32)
-        col = np.zeros((h, W, 3), np.float32)
-        lights = np.zeros((h, W), np.float32)
-        neon = np.zeros((h, W), np.float32)
-        while x < W + 20:
-            bw = int(rng.integers(26, 70))
-            centre = np.exp(-((x - W / 2) / 300) ** 2)
-            # Leave the middle low for the centrepiece behind.
-            tall = hmin + (hmax - hmin) * rng.random() ** 1.3 * (1 - 0.75 * centre)
-            top = base - tall
-            m = (xx >= x) & (xx < x + bw) & (yy >= top) & (yy <= base + 20)
-            if rng.random() < 0.3:                       # a spire
-                sx = x + bw / 2
-                m |= (np.abs(xx - sx) < 2) & (yy >= top - 40 - 60 * rng.random()) & (yy < top)
-            layer = np.maximum(layer, m.astype(np.float32))
-            # Lit windows.
-            win = m & ((xx - x) % 7 < 3) & ((yy - top) % 10 < 4) & (yy > top + 6)
-            on = rng.random((h, W)) < 0.22
-            lights = np.maximum(lights, (win & on).astype(np.float32))
-            if rng.random() < 0.25:                      # a neon strip down its edge
-                ex = x + (2 if rng.random() < 0.5 else bw - 3)
-                neon = np.maximum(neon, ((np.abs(xx - ex) < 1.5) & (yy >= top + 4) & (yy <= base)).astype(np.float32))
-            x += bw + int(rng.integers(0, gap))
-        v = np.clip((base - yy) / 330, 0, 1)
-        col = ramp(v, [(0, p["city"][1]), (1, p["city"][0])])
-        fog = smoothstep(base - 180, base + 10, yy) * 0.7 + haze
-        col = col * (1 - fog[..., None]) + hexc(p["sky"][3])[None, None, :] * fog[..., None]
-        lc = np.where((rng.random((h, W)) < 0.5)[..., None], hexc(p["windows"][0]), hexc(p["windows"][1]))
-        col = col * (1 - lights[..., None] * 0.9) + lc * (lights * 0.9)[..., None]
-        col = col + hexc(p["neon"])[None, None, :] * neon[..., None]
-        rgb, a = over(rgb, a, col, layer)
-        rgb, a = add_glow(rgb, a, neon, hexc(p["neon"]), 10, 0.8)
-        rgb, a = add_glow(rgb, a, lights * layer, hexc(p["windows"][0]), 4, 0.35)
-    a = a * smoothstep(base + 40, base - 10, yy)
-    return rgb, a
-
-
-def paint_spires(p, rng, kind="crystal"):
-    """Crystal spires, mountains, ruins or dunes on the horizon, hazed into the glow."""
-    y0, y1 = LAYERS["far"]
-    h = y1 - y0
-    base = HORIZON - y0 + 30
-    yy, xx = grid(h, W)
-    rgb = np.zeros((h, W, 3), np.float32)
-    a = np.zeros((h, W), np.float32)
-    for row, haze in enumerate([0.6, 0.3]):
-        m = np.zeros((h, W), np.float32)
-        facet = np.zeros((h, W), np.float32)
-        x = -40
-        while x < W + 40:
-            centre = np.exp(-((x - W / 2) / 280) ** 2)
-            ht = (90 + 260 * rng.random() ** 1.2) * (1 - 0.7 * centre) * (0.7 if row == 0 else 1)
-            wd = (40 + 70 * rng.random()) if kind == "crystal" else (140 + 160 * rng.random())
-            if kind == "dune":
-                ht *= 0.55
-                wd = 320 + 280 * rng.random()
-            lean = rng.normal(0, 0.12) if kind == "crystal" else 0
-            u = (xx - x) / (wd / 2)
-            top = base - ht
-            prof = base - ht * np.clip(1 - np.abs(u + lean * (base - yy) / max(1, ht)), 0, 1) ** (1.0 if kind == "crystal" else 0.75)
-            if kind == "ruin":
-                prof = np.where(np.abs(u) < 0.7, base - ht * (0.6 + 0.4 * (np.floor((u + 1) * 3) % 2)), base)
-            if kind == "dune":
-                # A dune: a smooth swell, steeper on its shaded side.
-                prof = base - ht * np.clip(1 - np.where(u < 0, u * 0.8, u * 1.25) ** 2, 0, 1) ** 1.6
-            piece = ((yy >= prof) & (yy <= base + 20) & (np.abs(u) < 1.2)).astype(np.float32)
-            m = np.maximum(m, piece)
-            facet = np.where(piece > 0, np.where(u < 0, 1.0, 0.45), facet)
-            x += wd * (0.5 + 0.6 * rng.random())
-        v = np.clip((base - yy) / 360, 0, 1)
-        col = ramp(v * 0.6 + facet * 0.4, [(0, p["city"][1]), (1, p["city"][0])])
-        if kind == "crystal":
-            col = col + hexc(p["neon"])[None, None, :] * (facet * v * 0.5)[..., None]
-        fog = smoothstep(base - 200, base + 10, yy) * 0.7 + haze
-        col = col * (1 - fog[..., None]) + hexc(p["sky"][3])[None, None, :] * fog[..., None]
-        rgb, a = over(rgb, a, col, m)
-    edge = np.clip(np.abs(np.gradient(blur(a, 1), axis=1)) * 3, 0, 1)
-    rgb, a = add_glow(rgb, a, edge * a, hexc(p["neon"]), 6, 0.6)
-    a = a * smoothstep(base + 40, base - 10, yy)
-    return rgb, a
+# ----------------------------------------------------------------- clouds
+def paint_clouds(p, rng, big=0.34):
+    y0, y1 = LAYERS["clouds"]
+    cache = os.environ.get("WORLDS_CACHE")
+    key = f"{cache}/clouds-{p['seed']}-{big}-{W}.npz" if cache else None
+    if key and os.path.exists(key):
+        b = dict(np.load(key))
+    else:
+        sea = wk.CloudSea(seed=p["seed"], f=1.0 * W, cam_h=1.0, big=big)
+        b = sea.render(W, y0, y1, HORIZON, steps=2400)
+        if key:
+            os.makedirs(cache, exist_ok=True)
+            np.savez(key, **{k: np.asarray(v) for k, v in b.items()})
+    x, z, h = b["x"], b["z"], b["h"]
+    nx, ny, nz = b["nx"], b["ny"], b["nz"]
+    vx, vy, vz = -x, 1.0 - h, -z
+    vn = np.sqrt(vx * vx + vy * vy + vz * vz)
+    ndv = np.clip((nx * vx + ny * vy + nz * vz) / vn, 0, 1)
+    Lb = np.array([0.0, 0.35, 1.0])
+    Lb /= np.linalg.norm(Lb)
+    ndb = nx * Lb[0] + ny * Lb[1] + nz * Lb[2]
+    # How far a point stands out of the cloud round it, at three sizes: tops lit, folds not.
+    small = np.clip(0.5 + b["relief"] / (big * 0.16), 0, 1)
+    midr = np.clip(0.5 + b["ao"] / (big * 0.40), 0, 1)
+    broad = np.clip(0.5 + b["swell"] / (big * 0.9), 0, 1)
+    vol = np.clip(0.20 * small + 0.45 * midr + 0.35 * broad, 0, 1)
+    deck = wk.smoothstep(-1.1 * big, 0.3 * big, h)
+    path = np.exp(-((x / np.maximum(z, 1e-3)) / 0.5) ** 2)
+    far = 1 - np.exp(-z / 11.0)
+    key = np.clip((ndb + 0.35) / 0.75, 0, 1)
+    light = vol ** 1.45 * (0.5 + 0.5 * key) * (0.35 + 0.65 * deck) * (0.8 + 0.3 * path)
+    light = np.clip(0.04 + 1.2 * light, 0, 1)
+    cols = p["cloud"]
+    col = wk.ramp(light, [(0.0, cols[0]), (0.22, cols[0]), (0.55, cols[1]), (0.86, cols[2]), (1.0, cols[3])])
+    glow = lin(p["glow"])
+    # Light that went through: the tops towards the horizon glow from within.
+    col += glow * ((vol ** 4) * (0.3 + 0.7 * key) * (0.1 + 0.9 * path ** 1.5) * 0.22)[..., None]
+    rim = (1 - ndv) ** 3 * np.clip(ndb + 0.5, 0, 1) * (0.35 + 0.65 * midr)
+    col += glow * (rim * (0.12 + 0.6 * path))[..., None]
+    # The silver lining: the top edge of every lobe that stands before farther cloud.
+    lz = np.log(np.maximum(z, 1e-3))
+    edge = np.zeros_like(lz)
+    for k, wgt in ((1, 1.0), (2, 0.85), (3, 0.65), (5, 0.4), (8, 0.2)):
+        kk = max(1, int(round(k * S)))
+        above = np.empty_like(lz)
+        above[kk:] = lz[:-kk]
+        above[:kk] = lz[:1]
+        edge = np.maximum(edge, np.clip((above - lz - 0.06) / 0.25, 0, 1) * wgt)
+    edge = wk.blur(edge, 1.2 * S)
+    lining = glow * 0.6 + lin(cols[3]) * 0.4
+    col += lining * (edge * (0.5 + 1.3 * path) * (0.35 + 0.65 * key) * (1 - far) * 1.1)[..., None]
+    haze = lin(p["sky"][2]) * 0.5 + lin(p["sky"][3]) * 0.3 + glow * 0.2
+    fog = np.clip(far ** 2.2, 0, 1)[..., None]
+    col = col * (1 - fog) + haze * fog * (0.75 + 0.45 * path[..., None])
+    rows = b["rows"] - y0
+    a = wk.smoothstep(0, 60 * S, rows) * b["hit"]
+    return finish(col, np.broadcast_to(a, col.shape[:2]), rng)
 
 
 # ----------------------------------------------------------------- worlds
@@ -581,7 +474,6 @@ WORLDS = {
 def paint(world_id):
     p = WORLDS[world_id]
     rng = np.random.default_rng(p["seed"])
-    print(world_id)
     sky = paint_sky(p, rng)
     if p["far"] == "skyline":
         far = paint_skyline(p, rng)
@@ -590,30 +482,31 @@ def paint(world_id):
     sides = paint_sides(p, rng)
     clouds = paint_clouds(p, rng)
     d = f"{OUT}/{world_id}"
-    save(sky, None, f"{d}/sky.webp", 84)
+    print(world_id)
+    save(sky, None, f"{d}/sky.webp", 88)
     save(*far, f"{d}/far.webp")
     save(*sides, f"{d}/sides.webp")
     save(*clouds, f"{d}/clouds.webp")
-    # A preview: the four layers as the game stacks them.
-    full = np.zeros((2400, W, 3), np.float32)
-    fa = np.zeros((2400, W), np.float32)
-    full[0:1300] = sky
-    fa[0:1300] = 1
-    full[1300:] = hexc(p["sky"][1])
-    fa[1300:] = 1
-    for name, (rgb, a) in (("far", far), ("sides", sides), ("clouds", clouds)):
+    # A preview: the four layers as the game stacks them (sky, far, clouds, sides).
+    H = int(2400 * S)
+    full = np.zeros((H, W, 3), np.float32)
+    y0, y1 = LAYERS["sky"]
+    full[y0:y1] = sky
+    full[y1:] = wk.to_srgb(lin(p["sky"][1]))
+    for name, (rgb, a) in (("far", far), ("clouds", clouds), ("sides", sides)):
         y0, y1 = LAYERS[name]
-        sub_rgb, sub_a = over(full[y0:y1], fa[y0:y1], rgb, a)
-        full[y0:y1], fa[y0:y1] = sub_rgb, sub_a
+        full[y0:y1] = full[y0:y1] * (1 - a[..., None]) + rgb * a[..., None]
     os.makedirs(PREVIEW, exist_ok=True)
-    Image.fromarray(np.clip(full * 255, 0, 255).astype(np.uint8)).resize((540, 1200), Image.LANCZOS).save(f"{PREVIEW}/{world_id}.png")
+    Image.fromarray(np.clip(full * 255 + 0.5, 0, 255).astype(np.uint8)).resize((540, 1200), Image.LANCZOS).save(f"{PREVIEW}/{world_id}.png")
     print(f"  {PREVIEW}/{world_id}.png")
+    return world_id
 
 
 def main():
     ids = sys.argv[1:] or list(WORLDS)
-    for w in ids:
-        paint(w)
+    with Pool(min(4, len(ids))) as pool:
+        for w in pool.imap_unordered(paint, ids):
+            print("done", w, flush=True)
 
 
 if __name__ == "__main__":

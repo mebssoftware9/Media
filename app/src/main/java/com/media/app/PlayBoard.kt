@@ -492,12 +492,14 @@ class Board(
     }
 
     private fun DrawScope.layer(img: ImageBitmap, refTop: Float, dx: Float, dy: Float) {
+        // Placed by the reference screen, whatever size the layer was painted or decoded at.
+        val k = WorldArt.refScale(img) * artS
         drawImage(
             image = img,
             srcOffset = IntOffset.Zero,
             srcSize = IntSize(img.width, img.height),
             dstOffset = IntOffset((artX + dx).roundToInt(), (artY + refTop * artS + dy).roundToInt()),
-            dstSize = IntSize((img.width * artS).roundToInt(), (img.height * artS).roundToInt()),
+            dstSize = IntSize((img.width * k).roundToInt(), (img.height * k).roundToInt()),
             filterQuality = FilterQuality.Medium
         )
     }
@@ -977,30 +979,40 @@ class Board(
         glows.draw(this, px, py + thickF, (frx - flx) * 0.85f, max(dp(6f), (fy - yb) * 0.9f + thickF * 2f), base.toArgbInt(), glowA * alpha)
         val front = lerp(base, Color.Black, 0.45f)
         val side = lerp(base, Color.Black, 0.3f)
-        // The side the camera sees.
+        // The side the camera sees: lit along its top edge, darker below.
         val rel = x - camX
         if (rel > hw) {
             path.reset(); path.moveTo(blx, yb); path.lineTo(flx, fy); path.lineTo(flx, fy + thickF); path.lineTo(blx, yb + thickB); path.close()
-            drawPath(path, side, alpha = alpha)
+            drawPath(path, Brush.verticalGradient(listOf(lerp(side, bright, 0.25f), side, lerp(side, Color.Black, 0.35f)), startY = yb, endY = fy + thickF), alpha = alpha)
         } else if (rel < -hw) {
             path.reset(); path.moveTo(brx, yb); path.lineTo(frx, fy); path.lineTo(frx, fy + thickF); path.lineTo(brx, yb + thickB); path.close()
-            drawPath(path, side, alpha = alpha)
+            drawPath(path, Brush.verticalGradient(listOf(lerp(side, bright, 0.25f), side, lerp(side, Color.Black, 0.35f)), startY = yb, endY = fy + thickF), alpha = alpha)
         }
-        // The front.
+        // The front: a lit lip at the top, the body going dark.
         path.reset(); path.moveTo(flx, fy); path.lineTo(frx, fy); path.lineTo(frx, fy + thickF); path.lineTo(flx, fy + thickF); path.close()
-        drawPath(path, front, alpha = alpha)
+        drawPath(path, Brush.verticalGradient(listOf(lerp(base, Color.White, 0.08f), front, lerp(front, Color.Black, 0.4f)), startY = fy, endY = fy + thickF), alpha = alpha)
         // The top: glossy, lighter far, its colour near.
         path.reset(); path.moveTo(blx, yb); path.lineTo(brx, yb); path.lineTo(frx, fy); path.lineTo(flx, fy); path.close()
         drawPath(path, Brush.verticalGradient(listOf(bright, base, lerp(base, Color.Black, 0.12f)), startY = yb, endY = fy), alpha = alpha)
-        // The gloss: a sheen across the back half.
         if (!cracked) {
-            proj(x - hw * 0.86f, zb - (zb - zfc) * 0.12f, up); val gx0 = px; val gy0 = py
-            proj(x + hw * 0.86f, zb - (zb - zfc) * 0.12f, up); val gx1 = px
-            val gmid = zb - min(0.5f, (zb - zfc) * 0.45f)
-            proj(x + hw * 0.86f, gmid, up); val gx2 = px; val gy2 = py
-            proj(x - hw * 0.86f, gmid, up); val gx3 = px
-            path.reset(); path.moveTo(gx0, gy0); path.lineTo(gx1, gy0); path.lineTo(gx2, gy2); path.lineTo(gx3, gy2); path.close()
-            drawPath(path, Color.White, alpha = 0.16f * alpha)
+            // A panel of glass set into the top: a bevelled frame round a lit pane.
+            val ins = 0.16f
+            val zi0 = zb - (zb - zfc) * ins * 0.9f
+            val zi1 = zfc + (zb - zfc) * ins * 0.9f
+            proj(x - hw * (1f - ins), zi0, up); val p0x = px; val p0y = py
+            proj(x + hw * (1f - ins), zi0, up); val p1x = px
+            proj(x + hw * (1f - ins), zi1, up); val p2x = px; val p2y = py
+            proj(x - hw * (1f - ins), zi1, up); val p3x = px
+            path.reset(); path.moveTo(p0x, p0y); path.lineTo(p1x, p0y); path.lineTo(p2x, p2y); path.lineTo(p3x, p2y); path.close()
+            drawPath(path, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), bright.copy(alpha = 0.16f), base.copy(alpha = 0f)), startY = p0y, endY = p2y), alpha = alpha)
+            drawPath(path, Color.White, alpha = 0.22f * alpha, style = Stroke(max(dp(0.6f), dp(1.1f) * kf)))
+            // The gloss: one bright streak across the glass, corner to corner.
+            proj(x - hw * 0.95f, zb - (zb - zfc) * 0.05f, up); val s0x = px; val s0y = py
+            proj(x - hw * 0.45f, zb - (zb - zfc) * 0.05f, up); val s1x = px
+            proj(x + hw * 0.05f, zfc + (zb - zfc) * 0.35f, up); val s2x = px; val s2y = py
+            proj(x - hw * 0.40f, zfc + (zb - zfc) * 0.35f, up); val s3x = px
+            path.reset(); path.moveTo(s0x, s0y); path.lineTo(s1x, s0y); path.lineTo(s2x, s2y); path.lineTo(s3x, s2y); path.close()
+            drawPath(path, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.04f)), startY = s0y, endY = s2y), alpha = alpha)
         }
         // Ridden: the slab lit from its start to under the orb.
         if (ridden > 0f) {
@@ -1014,9 +1026,10 @@ class Board(
             path.reset(); path.moveTo(blx, yb); path.lineTo(brx, yb); path.lineTo(frx, fy); path.lineTo(flx, fy); path.close()
             drawPath(path, if (gold) Ink.Gold else Color.White, alpha = flash * 0.5f * alpha)
         }
-        // Its neon edge, and the bright line along the front.
+        // Its neon edge, blooming, and the bright line along the front.
         path.reset(); path.moveTo(blx, yb); path.lineTo(brx, yb); path.lineTo(frx, fy); path.lineTo(flx, fy); path.close()
         val edge = if (gold) Ink.Gold else bright
+        if (!cracked) drawPath(path, edge, alpha = (0.22f + 0.18f * signal.beat) * alpha, style = Stroke(max(dp(3f), dp(7f) * kf)), blendMode = BlendMode.Plus)
         drawPath(path, edge, alpha = (0.8f + 0.2f * signal.beat) * alpha, style = Stroke(max(dp(1f), dp(2.2f) * kf)))
         drawLine(Color.White.copy(alpha = 0.85f * alpha), Offset(flx, fy), Offset(frx, fy), max(dp(1f), dp(2f) * kf), StrokeCap.Round)
         if (cracked) {
@@ -1048,8 +1061,23 @@ class Board(
         proj(x, z - s, up); val bx = px; val bY = py
         proj(x - s, z, up); val lx = px
         glows.draw(this, (lx + rx) / 2f, ry, (rx - lx) * 1.2f, (bY - ty) * 1.4f + dp(2f), Color.White.toArgbInt(), 0.35f * alpha)
-        path.reset(); path.moveTo(tx, ty); path.lineTo(rx, ry); path.lineTo(bx, bY); path.lineTo(lx, ry); path.close()
-        drawPath(path, Color.White, alpha = 0.92f * alpha)
+        // A cut gem: four facets round a bright table, lit from the far left.
+        val cx = (lx + rx) / 2f
+        val t = 0.38f
+        val ix0 = cx + (lx - cx) * t; val ix1 = cx + (rx - cx) * t
+        val iy0 = ry + (ty - ry) * t; val iy1 = ry + (bY - ry) * t
+        val facets = arrayOf(
+            floatArrayOf(tx, ty, rx, ry, ix1, ry, cx, iy0) to 0.96f,
+            floatArrayOf(rx, ry, bx, bY, cx, iy1, ix1, ry) to 0.70f,
+            floatArrayOf(bx, bY, lx, ry, ix0, ry, cx, iy1) to 0.80f,
+            floatArrayOf(lx, ry, tx, ty, cx, iy0, ix0, ry) to 1.00f
+        )
+        for ((q, v) in facets) {
+            path.reset(); path.moveTo(q[0], q[1]); path.lineTo(q[2], q[3]); path.lineTo(q[4], q[5]); path.lineTo(q[6], q[7]); path.close()
+            drawPath(path, Color(v, v, min(1f, v + 0.04f)), alpha = 0.95f * alpha)
+        }
+        path.reset(); path.moveTo(cx, iy0); path.lineTo(ix1, ry); path.lineTo(cx, iy1); path.lineTo(ix0, ry); path.close()
+        drawPath(path, Color.White, alpha = alpha)
     }
 
     /** Where the orb would come down if it kept to where it is: a shadow on the next tile. */

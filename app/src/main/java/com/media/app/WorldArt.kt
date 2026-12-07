@@ -17,6 +17,11 @@ import java.io.IOException
  * the horizon at y = 780: the sky, what stands on the horizon, the floating
  * islands at the sides, the sea of clouds below. The board draws them in
  * that order, things that move between them.
+ *
+ * They are painted at 4/3 of the reference (1440 wide) so a QHD screen
+ * shows them sharp; [load] decodes them straight to the size this screen
+ * draws them at, so a 1080p phone holds no more than it shows. Whatever
+ * size they come in, they are placed by the reference: [refScale].
  */
 class WorldArt(val sky: ImageBitmap, val far: ImageBitmap, val sides: ImageBitmap, val clouds: ImageBitmap) {
     companion object {
@@ -46,7 +51,7 @@ class WorldArt(val sky: ImageBitmap, val far: ImageBitmap, val sides: ImageBitma
                 val c = Canvas(out)
                 c.drawColor(world.deep)
                 val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-                val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+                val opts = BitmapFactory.Options().apply { inSampleSize = 2 }  // the menus' picture: a quarter of the pixels is plenty
                 for ((name, top) in listOf("sky" to SKY_TOP, "far" to FAR_TOP, "clouds" to CLOUDS_TOP, "sides" to SIDES_TOP)) {
                     val b = context.assets.open("worlds/${world.id}/$name.webp").use { BitmapFactory.decodeStream(it, null, opts) }
                         ?: throw IOException("worlds/${world.id}/$name.webp did not decode")
@@ -65,11 +70,38 @@ class WorldArt(val sky: ImageBitmap, val far: ImageBitmap, val sides: ImageBitma
             for (w in World.entries) postcard(context, w)
         }
 
+        /** Reference pixels per pixel of [img]: how much to scale it to place it on the reference screen. */
+        fun refScale(img: ImageBitmap): Float = REF_W / img.width
+
+        /**
+         * The width the board draws a layer at on this screen (the painting
+         * covers the screen with a little over, as Board.layout has it).
+         */
+        private fun drawnWidth(context: Context): Int {
+            val m = context.resources.displayMetrics
+            val w = minOf(m.widthPixels, m.heightPixels).toFloat()
+            val h = maxOf(m.widthPixels, m.heightPixels).toFloat()
+            return (maxOf(w / REF_W, h / REF_H) * 1.06f * 1.02f * REF_W).toInt()
+        }
+
         /** The world's layers, or null if they cannot be read: the board then paints a plain sky. */
         fun load(context: Context, world: World): WorldArt? = try {
-            fun img(name: String): ImageBitmap = context.assets.open("worlds/${world.id}/$name.webp").use {
-                BitmapFactory.decodeStream(it) ?: throw IOException("worlds/${world.id}/$name.webp did not decode")
-            }.asImageBitmap()
+            val want = drawnWidth(context)
+            fun img(name: String): ImageBitmap {
+                val path = "worlds/${world.id}/$name.webp"
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.assets.open(path).use { BitmapFactory.decodeStream(it, null, bounds) }
+                // Down to the drawn size when the screen is smaller than the painting; never up.
+                val opts = BitmapFactory.Options()
+                if (bounds.outWidth > want && want > 0) {
+                    opts.inScaled = true
+                    opts.inDensity = bounds.outWidth
+                    opts.inTargetDensity = want
+                }
+                return context.assets.open(path).use {
+                    BitmapFactory.decodeStream(it, null, opts) ?: throw IOException("$path did not decode")
+                }.asImageBitmap()
+            }
             WorldArt(img("sky"), img("far"), img("sides"), img("clouds"))
         } catch (e: Exception) {
             Log.w("Hopsody", "no painted layers for ${world.id}", e)

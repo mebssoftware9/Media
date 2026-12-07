@@ -210,8 +210,10 @@ achievements, settings.  Campaign.kt: the rules.
   video (9:16 and 16:9) from the game's own renders. The video must be
   uploaded to YouTube; Play takes its URL.
 - **The worlds.** `tools/make_worlds.py` paints each world's four layers
-  (sky, far, clouds, sides) on a 1080 x 2400 reference with the horizon at
-  780; `WorldArt` loads them for the board and makes the menus' postcards.
+  (sky, far, clouds, sides) for a 1080 x 2400 reference with the horizon at
+  780, at 4/3 of it (1440 wide); `WorldArt` decodes them down to the size
+  the screen draws them at, places them by the reference (`refScale`) and
+  makes the menus' postcards.
   A world is also a `World` entry (Campaign.kt), a `HopLook` and a
   centrepiece on the horizon (`Board.drawCentrepiece`, PlayBoard.kt: the
   portal unless it has its own) and a name in `tools/pack_level.py`. Deep
