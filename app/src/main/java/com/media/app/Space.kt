@@ -240,10 +240,11 @@ internal class Space(
         val g = below ?: LinearGradient(0f, skyBottom - 2f, 0f, h,
             intArrayOf(0xFF1F2078.toInt(), 0xFF100E48.toInt(), 0xFF05040F.toInt()), floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP)
             .also { below = it }
-        fill.shader = g
-        c.drawRect(-w * 0.2f, skyBottom - 2f, w * 1.2f, h * 1.1f, fill)
-        fill.shader = null
+        // Its own paint, always opaque: the shared one keeps the alpha of whatever it drew last.
+        belowPaint.shader = g
+        c.drawRect(-w * 0.2f, skyBottom - 2f, w * 1.2f, h * 1.1f, belowPaint)
     }
+    private val belowPaint = Paint()
 
     // The far stars below the horizon: too far off to move as the path goes by.
     private val deepN = if (rich) 260 else 140
