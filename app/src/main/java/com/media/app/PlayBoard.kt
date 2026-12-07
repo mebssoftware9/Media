@@ -92,6 +92,8 @@ class HopLook(
             World.REACTOR -> HopLook(arrayOf(Color(0xFF39FF88), Color(0xFF22D3EE), Color(0xFFC6FF3D), Color(0xFF5B8CFF)), Color(0xFF9DFFC9), Color(0xFFD1FAE5), Color(0xFF4BFFB0))
             World.ECLIPSE -> HopLook(arrayOf(Color(0xFFFFC94D), Color(0xFFFF8A3D), Color(0xFFF5EBD0), Color(0xFF8B9CFF)), Color(0xFFFFD27A), Color(0xFFFFF3D1), Color(0xFFC99A4A))
             World.RIPTIDE -> HopLook(arrayOf(Color(0xFF2DD4BF), Color(0xFFFF4FA8), Color(0xFFFFD166), Color(0xFF60A5FA)), Color(0xFFFF9FD0), Color(0xFFCFFFF6), Color(0xFFFF5FB0))
+            World.SKYLINE -> HopLook(arrayOf(Color(0xFF8FA8FF), Color(0xFFF472B6), Color(0xFFE6ECFF), Color(0xFF7DD3FC)), Color(0xFFFFC46B), Color(0xFFF1F5FF), Color(0xFFFF8A5B))
+            World.REDLINE -> HopLook(arrayOf(Color(0xFFF5F7FF), Color(0xFFB14DFF), Color(0xFFFF9F1C), Color(0xFF5EEAFF)), Color(0xFFFF6B7F), Color(0xFFFFE4E8), Color(0xFFFF3355))
         }
     }
 }
@@ -523,6 +525,8 @@ class Board(
             World.REACTOR -> ds.clipRect(bottom = hy + dp(1f)) { drawReactor(this, dx) }
             World.ECLIPSE -> ds.clipRect(bottom = hy + dp(1f)) { drawEclipse(this, dx) }
             World.RIPTIDE -> ds.clipRect(bottom = hy + dp(1f)) { drawTide(this, dx) }
+            World.SKYLINE -> ds.clipRect(bottom = hy + dp(1f)) { drawChromeSun(this, dx) }
+            World.REDLINE -> ds.clipRect(bottom = hy + dp(1f)) { drawTach(this, dx) }
             else -> drawPortal(ds, dx)
         }
     }
@@ -613,6 +617,104 @@ class Board(
             }
             drawPath(path, look.tiles[0].copy(alpha = (0.55f - 0.08f * k) * L), style = Stroke(dp(2.4f - 0.3f * k), cap = StrokeCap.Round))
         }
+    }
+
+    /**
+     * Skyline's: a chrome sun going down behind the towers, the sky and the
+     * gold below mirrored in it, its rays bouncing with the song.
+     */
+    private fun drawChromeSun(ds: DrawScope, dx: Float): Unit = with(ds) {
+        val R = w * 0.24f
+        val cx = vx + dx
+        val cy = hy - R * 0.5f
+        val L = 0.45f + 0.55f * signal.reveal
+        glows.draw(this, cx, cy, R * 2.7f, R * 1.9f, look.glow.toArgbInt(), (0.3f + 0.3f * signal.low) * L)
+        // The rays: a sunburst turning slowly, long and short by turns, each on a band of the song.
+        val n = if (rich) 28 else 16
+        val half = PI.toFloat() / n * 0.45f
+        val r0 = R * 1.06f
+        for (i in 0 until n) {
+            val a = 2f * PI.toFloat() * i / n + t * 0.05f
+            val u = (1f + sin(a)) / 2f                       // 0 at the top, 1 at the bottom
+            val lv = signal.low * u + signal.mid * (1f - abs(u - 0.5f) * 2f) + signal.high * (1f - u)
+            val len = R * ((if (i % 2 == 0) 0.55f else 0.28f) + 0.45f * lv) + R * 0.22f * pump
+            path.reset()
+            path.moveTo(cx + cos(a - half) * r0, cy + sin(a - half) * r0)
+            path.lineTo(cx + cos(a) * (r0 + len), cy + sin(a) * (r0 + len))
+            path.lineTo(cx + cos(a + half) * r0, cy + sin(a + half) * r0)
+            path.close()
+            drawPath(path, lerp(look.glow, CHROME_SKY, 1f - u).copy(alpha = (0.28f + 0.35f * lv) * L))
+        }
+        // The chrome: the sky's blue to white above a hard horizon, the gold of the city below.
+        val r = R * (1f + 0.03f * signal.beat)
+        drawCircle(
+            Brush.verticalGradient(
+                0f to CHROME_SKY, 0.40f to Color(0xFFF4F6FF), 0.5f to Color(0xFF3A2A5C),
+                0.62f to Color(world.primary), 1f to Color(0xFFFFE29A),
+                startY = cy - r, endY = cy + r
+            ),
+            r, Offset(cx, cy), alpha = 0.97f * L
+        )
+        // Its shine, and a glint on the beat.
+        drawArc(Color.White.copy(alpha = 0.55f * L), 200f, 55f, false, Offset(cx - r * 0.8f, cy - r * 0.8f), Size(r * 1.6f, r * 1.6f), style = Stroke(dp(3f), cap = StrokeCap.Round))
+        val g = Offset(cx - r * 0.42f, cy - r * 0.5f)
+        glows.draw(this, g.x, g.y, r * 0.4f, r * 0.4f, Color.White.toArgbInt(), (0.35f + 0.5f * signal.beat) * L)
+        drawCircle(look.accent.copy(alpha = (0.6f + 0.3f * signal.beat) * L), r, Offset(cx, cy), style = Stroke(dp(2f)))
+    }
+
+    /** The chrome sun's sky: the blue mirrored in its top. */
+    private val CHROME_SKY = Color(0xFF8FA8FF)
+
+    /** The rev counter's needle, eased: 0 to 1 of the dial. */
+    private var revs = 0f
+    private var revsAt = 0f
+
+    /**
+     * Redline's: a rev counter over the pass, its needle the song's kick,
+     * slammed into the red on the beat of a drop.
+     */
+    private fun drawTach(ds: DrawScope, dx: Float): Unit = with(ds) {
+        val R = w * 0.27f
+        val cx = vx + dx
+        val cy = hy - R * 0.55f
+        val L = 0.45f + 0.55f * signal.reveal
+        val want = (0.12f + 0.45f * signal.low + 0.15f * signal.mid + 0.35f * pump).coerceIn(0f, 1f)
+        val k = ((t - revsAt) * (if (want > revs) 22f else 5f)).coerceIn(0f, 1f)
+        revs += (want - revs) * k
+        revsAt = t
+        val red = 0.8f
+        val inRed = revs >= red
+        val redZone = Color(world.primary)
+        glows.draw(this, cx, cy, R * 2.3f, R * 1.8f, look.glow.toArgbInt(), (0.28f + 0.3f * signal.low + (if (inRed) 0.15f else 0f)) * L)
+        drawCircle(Color(0xFF0A0208), R, Offset(cx, cy), alpha = 0.88f * L)
+        drawCircle(look.tiles[1].copy(alpha = 0.65f * L), R, Offset(cx, cy), style = Stroke(dp(2.2f)))
+        // The dial: from the lower left over the top to the lower right, the last fifth red.
+        val start = 135f
+        val sweep = 270f
+        val ticks = 40
+        for (i in 0..ticks) {
+            val f = i / ticks.toFloat()
+            val a = Math.toRadians((start + sweep * f).toDouble()).toFloat()
+            val major = i % 5 == 0
+            val a0 = R * (if (major) 0.76f else 0.83f)
+            val a1 = R * 0.91f
+            val c = if (f >= red) redZone else look.accent
+            drawLine(c.copy(alpha = (if (f <= revs) 0.95f else 0.22f) * L), Offset(cx + cos(a) * a0, cy + sin(a) * a0), Offset(cx + cos(a) * a1, cy + sin(a) * a1),
+                dp(if (major) 3f else 1.6f), StrokeCap.Round)
+        }
+        val ring = R * 0.97f
+        drawArc(redZone.copy(alpha = (if (inRed) 0.95f else 0.5f) * L), start + sweep * red, sweep * (1f - red), false,
+            Offset(cx - ring, cy - ring), Size(ring * 2f, ring * 2f), style = Stroke(dp(4f)))
+        val inner = R * 0.66f
+        drawArc(lerp(look.tiles[1], redZone, revs).copy(alpha = 0.75f * L), start, sweep * revs, false,
+            Offset(cx - inner, cy - inner), Size(inner * 2f, inner * 2f), style = Stroke(dp(3f), cap = StrokeCap.Round))
+        // The needle.
+        val na = Math.toRadians((start + sweep * revs).toDouble()).toFloat()
+        val tip = Offset(cx + cos(na) * R * 0.88f, cy + sin(na) * R * 0.88f)
+        if (inRed) glows.draw(this, tip.x, tip.y, R * 0.35f, R * 0.35f, redZone.toArgbInt(), 0.8f * L)
+        drawLine(look.accent.copy(alpha = 0.95f * L), Offset(cx - cos(na) * R * 0.14f, cy - sin(na) * R * 0.14f), tip, dp(3.5f), StrokeCap.Round)
+        drawCircle(redZone.copy(alpha = 0.95f * L), R * 0.07f, Offset(cx, cy))
+        drawCircle(Color(0xFF0A0208), R * 0.03f, Offset(cx, cy))
     }
 
     /** Eclipse's: a black sun, its corona the song: the bass below, the highs on top. */

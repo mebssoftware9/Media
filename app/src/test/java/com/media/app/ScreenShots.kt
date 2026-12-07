@@ -344,6 +344,10 @@ class ScreenShots {
     @Test fun eclipsePlay() = onlineBoard("22-eclipse-hard", 8, Difficulty.HARD, 131000f)
     @Test fun riptidePlay() = onlineBoard("35-riptide-play", 9, Difficulty.NORMAL, 131000f)
     @Test fun riptideOpening() = onlineBoard("36-riptide-opening", 9, Difficulty.HARD, 22000f)
+    @Test fun skylinePlay() = onlineBoard("37-skyline-play", 10, Difficulty.NORMAL, 70000f)
+    @Test fun skylineHard() = onlineBoard("38-skyline-hard", 10, Difficulty.HARD, 36000f)
+    @Test fun redlinePlay() = onlineBoard("39-redline-play", 11, Difficulty.NORMAL, 62000f)
+    @Test fun redlineHard() = onlineBoard("40-redline-hard", 11, Difficulty.HARD, 140000f)
 
     @Test fun levelsWithVoidOpen() { finishedLevel01(); shot("16-levels-void-open") { LevelsScreen(onOpen = {}, onTab = {}) } }
 

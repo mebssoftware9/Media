@@ -212,3 +212,9 @@ class Level08Test : BundledLevelTest("level-08", 8, "Eclipse", World.ECLIPSE, 15
 
 /** Level 09: online, Tidal Sway at 97 BPM, a dembow groove (its 3-3-2 low end reads as 129: the tempo is given), notes on its click. */
 class Level09Test : BundledLevelTest("level-09", 9, "Riptide", World.RIPTIDE, 96.5f..97.5f, online = true)
+
+/** Level 10: online, Chrome Bounce at 125.8 BPM, slap house, a short level (1:30), notes on its click. */
+class Level10Test : BundledLevelTest("level-10", 10, "Skyline", World.SKYLINE, 125.3f..126.3f, online = true)
+
+/** Level 11: online, Nitro Rush at 130.5 BPM, Brazilian phonk; it ends on the 808 after the last drop (LEVEL_LAST_BAR=93), its bass-only outro left to play out. */
+class Level11Test : BundledLevelTest("level-11", 11, "Redline", World.REDLINE, 130f..131f, online = true)

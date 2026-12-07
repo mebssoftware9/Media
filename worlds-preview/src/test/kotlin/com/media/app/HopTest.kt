@@ -17,7 +17,7 @@ class HopTest {
 
     private fun each(f: (String, Difficulty, Map<Difficulty, Chart>, HopPath) -> Unit) {
         for ((folder, dir) in listOf("level-01" to File(root, "level-01"), "level-02" to File(root, "level-02"), "level-03" to File("../online-levels/level-03"), "level-04" to File("../online-levels/level-04")) +
-            (5..9).map { "level-0$it" to File("../online-levels/level-0$it") }) {
+            (5..11).map { "level-%02d".format(it).let { f -> f to File("../online-levels/$f") } }) {
             val level = LevelManifest.parse(File(dir, "level.json").readText())
             val charts = level.charts.mapValues { (_, file) -> ChartFile.parse(File(dir, file.path).readText(), level) }
             for (d in Difficulty.entries) f("$folder ${d.label}", d, charts, HopPath.of(charts, d))
@@ -49,7 +49,10 @@ class HopTest {
         val noteTimes = chart.notes.map { it.timeMs }.toSet()
         val eighths = pads.count { off(it.timeMs) >= HopPath.ON_BEAT }
         println("$name: ${pads.size} tiles, ${pads.count { it.slab }} slabs, ${pads.count { it.twin >= 0 }} twins, $eighths eighths")
-        assertTrue("$name: tiles", pads.size > 200)
+        // Enough to play: a short song (Level 10, 1:30) has fewer, never sparser.
+        val perSecond = pads.size * 1000f / (pads.last().timeMs - pads.first().timeMs)
+        println("$name: %.2f tiles a second".format(perSecond))
+        assertTrue("$name: tiles", pads.size > 150 && perSecond > 1.2f)
         assertEquals("$name: one note per tile", pads.size, path.chart.notes.size)
         for ((i, p) in pads.withIndex()) {
             assertEquals(i, p.index)

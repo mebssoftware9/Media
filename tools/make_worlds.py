@@ -559,6 +559,22 @@ WORLDS = {
         cloud=["#04232E", "#0F766E", "#5EEAD4", "#F0FFFB"],
         rock=["#03131A", "#0B3B45", "#1F7A80"], grass=["#073A3F", "#2DD4BF"], leaf=["#BE185D", "#F472B6", "#FFE4F1"],
         city=["#052430", "#0E4B5A"], windows=["#5EEAD4", "#F9A8D4"], neon="#2DD4BF"),
+    # Level 10: chrome towers at golden hour, a dusk going from violet to gold.
+    "skyline": dict(
+        seed=1010, far="skyline",
+        sky=["#0E0A24", "#3A1D5C", "#E0613A", "#FFB347"], glow="#FFC46B", nebula=["#FF7A3D", "#7C9CFF"],
+        moon=None, moonglow="#FFC46B",
+        cloud=["#2A1640", "#8A3C5C", "#FF9E6B", "#FFF0D8"],
+        rock=["#0F0A1E", "#2B2045", "#6B5A8A"], grass=["#22183F", "#FFB347"], leaf=["#6D7FD8", "#C7D2FE", "#FFF1E0"],
+        city=["#1A1238", "#3B2E6B"], windows=["#FFD58A", "#C7D2FE"], neon="#FFB347"),
+    # Level 11: a mountain pass at night, red tail-lights and violet neon.
+    "redline": dict(
+        seed=1111, far="mountain",
+        sky=["#06020A", "#2A0614", "#8A0F2A", "#FF2E4D"], glow="#FF6B7F", nebula=["#B14DFF", "#FF1F3D"],
+        moon=None, moonglow="#FF9FB0",
+        cloud=["#1A0610", "#5A0F24", "#C81E3A", "#FFD6DC"],
+        rock=["#08030A", "#1E0A16", "#4A1A2E"], grass=["#1A0812", "#FF2E4D"], leaf=["#7E22CE", "#C084FC", "#FFE1F0"],
+        city=["#14040C", "#3A0A1C"], windows=["#FF5A6E", "#C084FC"], neon="#FF2E4D"),
 }
 
 

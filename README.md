@@ -84,6 +84,8 @@ from the first launch; the next levels arrive as downloads.
 | 07 | Reactor | 2 stars in Level 06 |
 | 08 | Eclipse | Complete Level 07 |
 | 09 | Riptide | Complete Level 08 |
+| 10 | Skyline | 2 stars in Level 09 |
+| 11 | Redline | Complete Level 10 |
 
 Each difficulty is its own chart with its own best. Daily challenges (three
 a day from: 90% accuracy, a 100 combo, no misses, 50 Perfects, a Hard

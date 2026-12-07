@@ -33,8 +33,8 @@ android {
         applicationId = "app.devbangs.media"
         minSdk = 24
         targetSdk = 36
-        versionCode = 48
-        versionName = "8.6.0"
+        versionCode = 49
+        versionName = "8.7.0"
 
         // The online levels' Supabase project (Online.kt): its URL and its
         // publishable key, from the environment (the repository's secrets in

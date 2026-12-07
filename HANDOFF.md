@@ -99,6 +99,26 @@ achievements, settings.  Campaign.kt: the rules.
   build:44-49,advanced:50-61,groove:62-65,finale:66-70"`. Its world is new
   in 8.6.0 (`World.RIPTIDE`, make_worlds.py "riptide", `Board.drawTide`), so
   its publish.json asks for client 48.
+  Level 10 (Skyline, the song "Chrome Bounce", slap house at 125.8 BPM, a
+  short song of 1:30): `LEVEL_NUMBER=10 LEVEL_TITLE=Skyline LEVEL_SONG="Chrome
+  Bounce" LEVEL_WORLD=skyline LEVEL_AUDIO=chrome-bounce.mp3 LEVEL_BPM=125.7
+  LEVEL_PLAN="opening:0-3,build:4-7,groove:8-15,advanced:16-22,
+  breather:23-27,build:28-31,advanced:32-39,finale:40-44"`, unlock
+  `stars:9:2`.
+  Level 11 (Redline, the song "Nitro Rush", Brazilian phonk at 130.5 BPM):
+  the music is done at 171 s and a bass-only outro of 808 booms plays to
+  188 s, so `LEVEL_LAST_BAR=93` puts the final hit on the boom at 173 s (the
+  run ends two seconds after it, the song fading). `LEVEL_NUMBER=11
+  LEVEL_TITLE=Redline LEVEL_SONG="Nitro Rush" LEVEL_WORLD=redline
+  LEVEL_AUDIO=nitro-rush.mp3 LEVEL_BPM=130.5 LEVEL_LAST_BAR=93
+  LEVEL_PLAN="opening:0-4,build:5-9,groove:10-22,build:23-25,groove:26-33,
+  advanced:34-40,groove:41-49,breather:50-53,groove:54-57,advanced:58-67,
+  groove:68-71,advanced:72-79,breather:80-81,advanced:82-89,finale:90-92"`,
+  unlock `complete:10`. Both worlds are new in 8.7.0 (`World.SKYLINE`,
+  `World.REDLINE`; `Board.drawChromeSun`, `Board.drawTach`), so their
+  publish.json asks for client 49. On a floor of the world's own colour the
+  tiles are cool and light (Skyline's blues and pink on gold, Redline's
+  white, violet, amber and cyan on red): a tile the floor's colour is lost.
   Over ~135 BPM the orb crosses only one column an eighth, so Hard walks
   the columns there (`walkLanes`): the beats sweep across and each eighth
   steps towards the next. Slower songs keep the thumbs' kick lanes.

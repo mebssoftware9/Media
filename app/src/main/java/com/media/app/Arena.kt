@@ -199,7 +199,7 @@ class Arena(val world: World, private val density: Float, seed: Long = 11L, priv
             World.VOID -> drawVoid(ds, w, vx, vy, s, L)
             World.OVERLOAD -> drawTurbine(ds, w, vx, vy, s, L)
             World.FROSTLINE -> drawCrystals(ds, w, vx, vy, s, L)
-            World.AFTERSHOCK, World.MIRAGE, World.REACTOR, World.ECLIPSE, World.RIPTIDE -> drawShards(ds, w, vx, vy, s, L)
+            World.AFTERSHOCK, World.MIRAGE, World.REACTOR, World.ECLIPSE, World.RIPTIDE, World.SKYLINE, World.REDLINE -> drawShards(ds, w, vx, vy, s, L)
         }
         drawBeams(ds, w, h, vx, vy, s, L)
         drawStage(ds, w, vx, vy, s, L)

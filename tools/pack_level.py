@@ -23,7 +23,7 @@ import os
 import re
 import sys
 
-WORLDS = {"deep-impact", "void", "overload", "frostline", "aftershock", "mirage", "reactor", "eclipse", "riptide"}
+WORLDS = {"deep-impact", "void", "overload", "frostline", "aftershock", "mirage", "reactor", "eclipse", "riptide", "skyline", "redline"}
 UNLOCK = re.compile(r"^(complete:[0-9]+|stars:[0-9]+:[1-3]|three_stars)$")
 
 

@@ -46,7 +46,8 @@ import kotlin.math.sqrt
 //  Level 01 is the default. Another level says what it is and how its song
 //  is made (see Meta): LEVEL_NUMBER, LEVEL_TITLE, LEVEL_SONG, LEVEL_ARTIST,
 //  LEVEL_WORLD, LEVEL_AUDIO (the file name it ships as), and when the song
-//  needs it LEVEL_GRID=track, LEVEL_HIT=click, LEVEL_BPM, LEVEL_DOWNBEAT.
+//  needs it LEVEL_GRID=track, LEVEL_HIT=click, LEVEL_BPM, LEVEL_DOWNBEAT,
+//  LEVEL_LAST_BAR.
 // ============================================================================
 
 class LevelMaker {
@@ -62,7 +63,7 @@ class LevelMaker {
         val (rate, pcm) = readWav(File(wav!!))
         val song = Heard(rate, pcm)
         val grid = Grid(song, meta)
-        val plan = Plan(song, grid, System.getenv("LEVEL_PLAN"))
+        val plan = Plan(song, grid, System.getenv("LEVEL_PLAN"), meta.lastBar)
         plan.print()
         val kick = if (meta.hit == "click") song.click else song.low
         val charts = Difficulty.entries.associateWith { Author(song, kick, grid, plan, it).notes() }
@@ -107,6 +108,11 @@ class LevelMaker {
         val bpm = env("LEVEL_BPM")?.toDouble()
         /** The beat the first bar starts on, when the song has a pickup bar. */
         val downbeat = env("LEVEL_DOWNBEAT")?.toInt()
+        /**
+         * The bar the final hit is in, when the song plays on after its music
+         * is done (Level 11's bass-only outro): the level ends there.
+         */
+        val lastBar = env("LEVEL_LAST_BAR")?.toInt()
     }
 
     // ------------------------------------------------------------ hear --
@@ -349,7 +355,7 @@ class LevelMaker {
      * bars counted from the first downbeat) when the level has one; otherwise
      * read from each bar's kick and highs.
      */
-    class Plan(song: Heard, val grid: Grid, authored: String? = null) {
+    class Plan(song: Heard, val grid: Grid, authored: String? = null, endBar: Int? = null) {
         val kick = FloatArray(grid.bars)
         val hats = FloatArray(grid.bars)
         val sections = ArrayList<Section>()
@@ -367,7 +373,7 @@ class LevelMaker {
             // The last bar anything plays in.
             var lb = grid.bars - 1
             while (lb > 0 && kick[lb] < 0.08f && hats[lb] < 0.08f) lb--
-            lastBar = lb
+            lastBar = endBar?.coerceAtMost(lb) ?: lb
             if (authored != null) {
                 for (part in authored.split(',')) {
                     val (role, range) = part.trim().split(':')
