@@ -71,7 +71,12 @@ from the first launch; the next levels arrive as downloads.
   horizon's glow and light falling down the middle; floating islands of faceted rock with moss,
   hanging roots, crystals and trees in full leaf. The tiles are glass:
   a bevelled pane, a gloss streak, a blooming neon edge, a cut-gem
-  diamond. They move with the
+  diamond. **Deep Impact is built in 3D** (`City.kt`, its kit painted by
+  `tools/make_city.py`): the path runs through a neon city, towers coming
+  on out of the haze and going by on both sides, the streets far below,
+  laid out to the song (low roofs and the record in full view in the
+  opening and the breathers, a canyon of towers in the drops), its windows
+  lit to the music, a gate of light over the path at each phrase. They move with the
   music: islands bob on the beat, beams strike on the bars, stars glint,
   music notes float up, light streams past. The level opens dark and close,
   the world draws back, the orb bounces on its platform through the count
@@ -195,6 +200,7 @@ target 36. Application id `app.devbangs.media`, namespace `com.media.app`.
 | `GameAudio.kt` | ExoPlayer and the clock notes are judged against |
 | `Sfx.kt`, `MenuMusic.kt` | The game's sounds; the last level's song under the menus |
 | `WorldArt.kt`, `Arena.kt` | The worlds' painted layers and postcards; glow sprites and the song's signal |
+| `City.kt` | A world built in 3D round the path (Deep Impact): towers, streets, gates, traffic |
 | `PlayBoard.kt`, `PlayScreen.kt` | The world, the path and the orb; the run from preparing to results, drag steering, HUD and pause |
 | `HomeScreen.kt`, `LevelsScreen.kt`, `ResultsScreen.kt`, `HubScreen.kt`, `SettingsScreen.kt` | The other screens, and the tap test |
 | `Progress.kt` | Records, stars, XP, coins, orbs, streak, challenges, achievements, settings (on the phone) |
@@ -212,6 +218,9 @@ The worlds are painted with `python3 tools/make_worlds.py [world]` (numpy
 and Pillow; colour, noise and light are in `tools/worldkit.py`, the islands
 in `tools/worldkit_islands.py`) into `app/src/main/assets/worlds/<id>/`,
 previews in `art/worlds/`. All eleven take about three minutes on four cores.
+A world built in 3D has a city kit as well: `python3 tools/make_city.py
+[world]` paints its tower faces, roof, streets and billboards into
+`assets/worlds/<id>/city/` (a few seconds), a contact sheet in `art/worlds/`.
 
 ```bash
 ./gradlew :worlds-preview:test

@@ -157,6 +157,11 @@ class ScreenShots {
         shot("07-play-groove") { BoardAt(l, Difficulty.NORMAL, played(l, Difficulty.NORMAL, 62400f, 40), 62400f) }
     }
 
+    @Test fun breather() {
+        val l = level()
+        shot("07b-breather") { BoardAt(l, Difficulty.NORMAL, played(l, Difficulty.NORMAL, 86500f, 40), 86500f) }
+    }
+
     @Test fun advanced() {
         val l = level()
         shot("08-play-hard-final-drop") { BoardAt(l, Difficulty.HARD, played(l, Difficulty.HARD, 147200f, 90), 147200f) }

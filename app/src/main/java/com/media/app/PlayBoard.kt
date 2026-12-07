@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -132,6 +133,8 @@ class Board(
     private val zFar = 7.5f
     /** How fast the path comes on, tile widths per ms: a tile lookMs away is at the far end. */
     private val v = zFar / lookMs
+    /** Its city, for a world built in 3D round the path. */
+    private val city: City? = art?.city?.let { City(it, level, look, v, rich, calm) }
 
     // ---- geometry, px ----
     var w = 1f; private set
@@ -359,6 +362,7 @@ class Board(
         // A dip as the orb comes down on a tile.
         lift = if (landAge < 0.25f) dp(5f) * sin(landAge / 0.25f * PI.toFloat()) else 0f
 
+        city?.step(dt, now)
         trT[trNext] = now; trX[trNext] = ox; trH[trNext] = hopper.height(now, beats)
         trNext = (trNext + 1) % trailN
 
@@ -481,14 +485,24 @@ class Board(
         drawTwinkles(this)
         drawCentrepiece(this, -ox * 0.006f * w)
         drawBeams(this)
-        if (a != null) {
+        val cty = city
+        if (a != null && cty != null) {
+            // A world built in 3D: the streets far below, the skyline far off,
+            // then the towers round the path.
+            cty.camera(vx, hy, planeY, unit, camD, camX, lift, density, w, h)
+            val nc = drawContext.canvas.nativeCanvas
+            cty.drawGround(nc, now, signal.reveal)
+            layer(a.far, WorldArt.FAR_TOP, -ox * 0.008f * w, 0f)
+            drawHorizonFlare(this)
+            cty.draw(nc, now, signal.reveal, signal.beat, signal.bar, pump)
+        } else if (a != null) {
             layer(a.far, WorldArt.FAR_TOP, -ox * 0.008f * w, 0f)
             drawHorizonFlare(this)
             layer(a.clouds, WorldArt.CLOUDS_TOP, -ox * 0.011f * w, sin(t * 0.35f) * dp(2f))
             layer(a.sides, WorldArt.SIDES_TOP, -ox * 0.013f * w, -pump * dp(7f) * (if (calm) 0.3f else 1f) + sin(t * 0.6f) * dp(3f))
         }
         drawMotes(this)
-        drawMusicNotes(this)
+        if (cty == null) drawMusicNotes(this)
     }
 
     private fun DrawScope.layer(img: ImageBitmap, refTop: Float, dx: Float, dy: Float) {

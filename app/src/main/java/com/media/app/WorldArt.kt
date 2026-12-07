@@ -23,7 +23,14 @@ import java.io.IOException
  * draws them at, so a 1080p phone holds no more than it shows. Whatever
  * size they come in, they are placed by the reference: [refScale].
  */
-class WorldArt(val sky: ImageBitmap, val far: ImageBitmap, val sides: ImageBitmap, val clouds: ImageBitmap) {
+class WorldArt(
+    val sky: ImageBitmap,
+    val far: ImageBitmap,
+    val sides: ImageBitmap,
+    val clouds: ImageBitmap,
+    /** Its city kit, if it is a world built in 3D round the path (City.kt). */
+    val city: CityKit? = null
+) {
     companion object {
         const val REF_W = 1080f
         const val REF_H = 2400f
@@ -102,7 +109,7 @@ class WorldArt(val sky: ImageBitmap, val far: ImageBitmap, val sides: ImageBitma
                     BitmapFactory.decodeStream(it, null, opts) ?: throw IOException("$path did not decode")
                 }.asImageBitmap()
             }
-            WorldArt(img("sky"), img("far"), img("sides"), img("clouds"))
+            WorldArt(img("sky"), img("far"), img("sides"), img("clouds"), CityKit.load(context, world))
         } catch (e: Exception) {
             Log.w("Hopsody", "no painted layers for ${world.id}", e)
             null
