@@ -71,7 +71,14 @@ from the first launch; the next levels arrive as downloads.
   horizon's glow and light falling down the middle; floating islands of faceted rock with moss,
   hanging roots, crystals and trees in full leaf. The tiles are glass:
   a bevelled pane, a gloss streak, a blooming neon edge, a cut-gem
-  diamond. They move with the
+  diamond. **Deep Impact is open space, flown through** (`Space.kt`, no
+  textures, all drawn): the record hangs whole at the end of the path;
+  stars all round stream past at the path's speed, drawing out into warp
+  streaks in the drops; nebula clouds drift by; planets come up out of the
+  dark and go by, lit from the record (a ringed giant in the opening, an
+  ice moon in the first groove, a rose planet over the breather, a second
+  giant for the finale); a ring of light round the path at each phrase,
+  flown through on the downbeat; a comet as each drop comes in. They move with the
   music: islands bob on the beat, beams strike on the bars, stars glint,
   music notes float up, light streams past. The level opens dark and close,
   the world draws back, the orb bounces on its platform through the count
@@ -195,6 +202,7 @@ target 36. Application id `app.devbangs.media`, namespace `com.media.app`.
 | `GameAudio.kt` | ExoPlayer and the clock notes are judged against |
 | `Sfx.kt`, `MenuMusic.kt` | The game's sounds; the last level's song under the menus |
 | `WorldArt.kt`, `Arena.kt` | The worlds' painted layers and postcards; glow sprites and the song's signal |
+| `Space.kt` | A world built in 3D round the path (Deep Impact): stars, nebulae, planets, phrase rings, comets |
 | `PlayBoard.kt`, `PlayScreen.kt` | The world, the path and the orb; the run from preparing to results, drag steering, HUD and pause |
 | `HomeScreen.kt`, `LevelsScreen.kt`, `ResultsScreen.kt`, `HubScreen.kt`, `SettingsScreen.kt` | The other screens, and the tap test |
 | `Progress.kt` | Records, stars, XP, coins, orbs, streak, challenges, achievements, settings (on the phone) |

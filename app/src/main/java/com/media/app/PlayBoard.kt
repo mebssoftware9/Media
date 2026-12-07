@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -132,6 +133,9 @@ class Board(
     private val zFar = 7.5f
     /** How fast the path comes on, tile widths per ms: a tile lookMs away is at the far end. */
     private val v = zFar / lookMs
+
+    /** Deep Impact is open space, flown through: drawn, not painted. */
+    private val space: Space? = if (art != null && world == World.DEEP_IMPACT) Space(level, look, v, rich, calm) else null
 
     // ---- geometry, px ----
     var w = 1f; private set
@@ -378,6 +382,7 @@ class Board(
         signal.low = bands.low(now + 20f) * k
         signal.mid = bands.mid(now + 20f) * k
         signal.high = bands.high(now + 20f) * k
+        space?.step(dt, now, dz, signal.low, signal.mid, signal.high)
         val bi = beatIndexAt(now)
         val since = if (bi >= 0) now - beats[bi] else now - (firstBeat + floor((now - firstBeat) / beat) * beat)
         val idx = if (bi >= 0) bi else floor((now - firstBeat) / beat).toInt()
@@ -477,6 +482,21 @@ class Board(
             layer(a.sky, WorldArt.SKY_TOP, -ox * 0.004f * w, 0f)
         } else {
             drawRect(Brush.verticalGradient(0f to Color(world.deep), 0.32f to look.haze.copy(alpha = 0.9f), 0.33f to Color(world.deep), 1f to Color(world.deep)))
+        }
+        val sp = space
+        if (a != null && sp != null) {
+            sp.camera(vx, hy, planeY, unit, camD, camX, lift, density, w, h)
+            val nc = drawContext.canvas.nativeCanvas
+            sp.drawBelow(nc, artY + (WorldArt.SKY_TOP + a.sky.height * WorldArt.refScale(a.sky)) * artS)
+            sp.drawDeepStars(nc, hy + dp(30f), signal.reveal)
+            drawTwinkles(this)
+            sp.drawFar(nc, now, signal.reveal)
+            drawRecordInSpace(this, -ox * 0.006f * w)
+            sp.drawPlanets(nc, now, signal.reveal)
+            drawHorizonFlare(this)
+            sp.drawNear(nc, now, signal.reveal, signal.beat)
+            drawMotes(this)
+            return
         }
         drawTwinkles(this)
         drawCentrepiece(this, -ox * 0.006f * w)
@@ -756,6 +776,16 @@ class Board(
         clipRect(bottom = hy + dp(1f)) { drawRecordDisc(this, cx, cy, R, L) }
     }
 
+    /** In open space the record hangs whole at the end of the path: what the run flies towards. */
+    private fun drawRecordInSpace(ds: DrawScope, dx: Float): Unit = with(ds) {
+        val R = w * 0.27f
+        val cx = vx + dx
+        val cy = hy - R * 0.62f
+        val L = 0.45f + 0.55f * signal.reveal
+        glows.draw(this, cx, cy, R * 1.7f, R * 1.7f, look.glow.toArgbInt(), (0.3f + 0.3f * signal.low) * L)
+        drawRecordDisc(this, cx, cy, R, L)
+    }
+
     private fun drawRecordDisc(ds: DrawScope, cx: Float, cy: Float, R: Float, L: Float): Unit = with(ds) {
         drawCircle(Color(0xFF0A0620), R, Offset(cx, cy), alpha = 0.94f)
         for (k in 0 until 16) {
@@ -851,6 +881,8 @@ class Board(
     private fun drawMotes(ds: DrawScope): Unit = with(ds) {
         for (i in 0 until moteN) {
             val z = mZ[i]
+            // In open space the nearest would go by as blurs: the stars do that there.
+            if (space != null && z < 1.2f) continue
             proj(mX[i], z, mY[i])
             if (py < -10f || py > h + 10f) continue
             val a = smoothstepF(zFar, zFar - 4f, z) * smoothstepF(-1.4f, -0.6f, z) * 0.75f
