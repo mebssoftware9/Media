@@ -776,18 +776,27 @@ class Board(
         clipRect(bottom = hy + dp(1f)) { drawRecordDisc(this, cx, cy, R, L) }
     }
 
-    /** In open space the record hangs whole at the end of the path: what the run flies towards. */
+    /**
+     * In open space the record lies nearly edge-on at the end of the path, like a galaxy: its
+     * plane along the horizon's glow, its heart the light the planets are lit by, the path
+     * running into it. It comes nearer as the song goes on.
+     */
     private fun drawRecordInSpace(ds: DrawScope, dx: Float): Unit = with(ds) {
-        val R = w * 0.27f
+        val prog = (songNow / level.durationMs).coerceIn(0f, 1f)
+        val R = w * (0.5f + 0.2f * prog)
         val cx = vx + dx
-        val cy = hy - R * 0.62f
+        val cy = hy - R * 0.03f
+        val open = 0.2f + 0.05f * prog
         val L = 0.45f + 0.55f * signal.reveal
-        glows.draw(this, cx, cy, R * 1.7f, R * 1.7f, look.glow.toArgbInt(), (0.3f + 0.3f * signal.low) * L)
-        drawRecordDisc(this, cx, cy, R, L)
+        glows.draw(this, cx, cy, R * 1.45f, R * 0.55f, look.glow.toArgbInt(), (0.3f + 0.3f * signal.low) * L)
+        withTransform({ scale(1f, open, Offset(cx, cy)) }) { drawRecordDisc(this, cx, cy, R, L, body = 0.8f) }
+        // Its heart, beating with the bass.
+        glows.draw(this, cx, cy, R * 0.55f, R * 0.32f, look.glow.toArgbInt(), (0.45f + 0.35f * signal.low) * L)
+        glows.draw(this, cx, cy, R * 0.2f, R * 0.13f, Color.White.toArgbInt(), (0.4f + 0.3f * pump) * L)
     }
 
-    private fun drawRecordDisc(ds: DrawScope, cx: Float, cy: Float, R: Float, L: Float): Unit = with(ds) {
-        drawCircle(Color(0xFF0A0620), R, Offset(cx, cy), alpha = 0.94f)
+    private fun drawRecordDisc(ds: DrawScope, cx: Float, cy: Float, R: Float, L: Float, body: Float = 0.94f): Unit = with(ds) {
+        drawCircle(Color(0xFF0A0620), R, Offset(cx, cy), alpha = body)
         for (k in 0 until 16) {
             val r = R * (0.36f + 0.62f * k / 15f)
             drawCircle(look.glow.copy(alpha = (if (k % 4 == 0) 0.16f else 0.07f) * L), r, Offset(cx, cy), style = Stroke(dp(1f)))

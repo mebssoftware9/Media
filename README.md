@@ -72,7 +72,9 @@ from the first launch; the next levels arrive as downloads.
   hanging roots, crystals and trees in full leaf. The tiles are glass:
   a bevelled pane, a gloss streak, a blooming neon edge, a cut-gem
   diamond. **Deep Impact is open space, flown through** (`Space.kt`, no
-  textures, all drawn): the record hangs whole at the end of the path;
+  textures, all drawn): the record lies nearly edge-on at the end of the
+  path like a galaxy, its heart the light the planets are lit by, nearer
+  as the song goes on;
   stars all round stream past at the path's speed, drawing out into warp
   streaks in the drops; nebula clouds drift by; planets come up out of the
   dark and go by, lit from the record (a ringed giant in the opening, an
