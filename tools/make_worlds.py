@@ -339,9 +339,11 @@ def paint_sides(p, rng):
 # ----------------------------------------------------------------- clouds
 def cloud_bank(h, by, rmin, rmax, p, rng, haze):
     """One bank of the cloud sea, painted in its own band of rows: a cumulus
-    skyline of merged lobes, filled below, lit from its top edge down, the
-    lobes' upper arcs catching light inside it, the horizon's glow along its
-    top, and the light that falls down the middle. Returns (top, colour, alpha)."""
+    skyline of merged lobes over a body that sinks into shade. Each lobe is lit
+    from above, bright on top and sinking into the bank below, the lower one
+    in front where two overlap; their upper arcs catch the light, the bank's
+    crest the horizon's glow, and light falls down the middle.
+    Returns (top, colour, alpha, the bank's deepest shade)."""
     top = int(max(0, by - rmax * 3.2))
     bot = int(min(h, by + rmax * 6.5))
     bh = bot - top
@@ -353,6 +355,11 @@ def cloud_bank(h, by, rmin, rmax, p, rng, haze):
     d = ((by + rmax * 0.8 + dip) - yy).astype(np.float32)
     scallop = np.zeros((bh, W), np.float32)
     tex = wk.value_fbm(bh, W, max(6, int(rmax * 0.45)), 4, rng)
+    fluff = (tex - 0.5) * rmax * 0.16            # the silhouette's unevenness
+    own = np.full((bh, W), -1e9, np.float32)     # per pixel, the lobe in front: its centre row...
+    ldx = np.zeros((bh, W), np.float32)          # ...and where the pixel sits on it, in radii
+    ldy = np.ones((bh, W), np.float32)
+    lq = np.ones((bh, W), np.float32)
     lobes = []
     x = -rmax * rng.random()
     while x < W + rmax:
@@ -370,21 +377,36 @@ def cloud_bank(h, by, rmin, rmax, p, rng, haze):
         if x1 <= x0 or y1 <= y0:
             continue
         sl = (slice(y0 - top, y1 - top), slice(x0, x1))
-        q = np.sqrt((xx[:, x0:x1] - cx) ** 2 + (yy[y0 - top:y1 - top] - cy) ** 2)
+        xl, yl = xx[:, x0:x1], yy[y0 - top:y1 - top]
+        q = np.sqrt((xl - cx) ** 2 + (yl - cy) ** 2)
         d[sl] = np.minimum(d[sl], q - r)
+        # Where two lobes overlap, the lower one is in front: nearer the eye.
+        front = (q - r + fluff[sl] < 0) & (cy > own[sl])
+        own[sl] = np.where(front, cy, own[sl])
+        ldx[sl] = np.where(front, (xl - cx) / r, ldx[sl])
+        ldy[sl] = np.where(front, (yl - cy) / r, ldy[sl])
+        lq[sl] = np.where(front, q / r, lq[sl])
         qq = q / r + (tex[sl] - 0.5) * 0.25
         upper = wk.smoothstep(0.15, -0.6, (yy[y0 - top:y1 - top] - cy) / r)
         sc = wk.smoothstep(0.45, 0.97, qq) * wk.smoothstep(1.02, 0.93, qq) * upper
         scallop[sl] = np.maximum(scallop[sl], sc)
     scallop = wk.blur(scallop, rmax * 0.03)
-    d = d + (tex - 0.5) * rmax * 0.16
+    d = d + fluff
     soft = (1.0 + 4 * haze) * S
     a = wk.smoothstep(soft, -soft, d)
     e = np.maximum(0, -d)
-    lit = np.exp(-e / (rmax * 0.72))
+    # The bank under its lobes: in shade, deeper the further in.
+    body = 0.10 + 0.32 * np.exp(-e / (rmax * 0.9))
+    # A lobe lit from above: its top bright, a little less towards its edge,
+    # its lower half sinking into the bank's shade. Lit like this a lobe
+    # bulges; lit by its distance from the edge, as before, it read as a dent.
+    lobe = 0.6 - 0.5 * ldy - 0.06 * ldx - 0.14 * lq * lq
+    sink = wk.smoothstep(0.05, 0.95, ldy)
+    lit = np.where(own > -1e8, lobe * (1 - sink) + body * sink, body)
+    lit = wk.blur(lit, 0.8 * S)                  # no stair-steps where one lobe passes before another
     lump = wk.value_fbm(bh, W, max(12, int(rmax * 0.9)), 3, rng)
     path = np.exp(-((xx - W / 2) / (W * 0.2 + rmax)) ** 2)
-    shade = np.clip(0.10 + 0.62 * lit + 0.18 * scallop * (1 - 0.4 * lit) + 0.22 * (lump - 0.5) + 0.08 * path * lit, 0, 1)
+    shade = np.clip(0.04 + 0.88 * lit + 0.14 * scallop * (1 - 0.4 * lit) + 0.18 * (lump - 0.5) + 0.06 * path * lit, 0, 1)
     cols = p["cloud"]
     c = wk.ramp(shade, [(0, cols[0]), (0.36, cols[1]), (0.72, cols[2]), (1, cols[3])])
     # The glow from the horizon behind, on the tops: more on far banks and
