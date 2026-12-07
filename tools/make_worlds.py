@@ -364,8 +364,9 @@ def cloud_bank(h, by, rmin, rmax, p, rng, haze):
             lobes.append((x + rng.normal(0, r * 0.3), cy - r * (0.55 + 0.35 * rng.random()), r * (0.5 + 0.25 * rng.random())))
         x += r * (0.7 + 0.5 * rng.random())
     for cx, cy, r in lobes:
-        x0, x1 = int(max(0, cx - r - 2)), int(min(W, cx + r + 2))
-        y0, y1 = int(max(top, cy - r - 2)), int(min(bot, cy + r + 2))
+        # Room past the rim: the noisy arc can reach beyond r.
+        x0, x1 = int(max(0, cx - 1.25 * r - 2)), int(min(W, cx + 1.25 * r + 2))
+        y0, y1 = int(max(top, cy - 1.25 * r - 2)), int(min(bot, cy + 1.25 * r + 2))
         if x1 <= x0 or y1 <= y0:
             continue
         sl = (slice(y0 - top, y1 - top), slice(x0, x1))
